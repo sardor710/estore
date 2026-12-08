@@ -82,7 +82,8 @@ export default function CategoryManager({ categories, products }: { categories: 
 
       <div className="space-y-4">
         <CategoryForm
-          key={'id' in selected ? `c${selected.id}` : `n${selected.parentId}`}
+          // `current` arrives one refresh after creating: remount then, so the form fills from it.
+          key={'id' in selected ? `c${selected.id}-${current ? 'ready' : 'loading'}` : `n${selected.parentId}`}
           category={current ?? null}
           parentId={current ? current.parentId : 'new' in selected ? selected.parentId : null}
           categories={categories}
