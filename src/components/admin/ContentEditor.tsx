@@ -5,6 +5,8 @@ import type { FaqItem, Highlight, Section } from '@/lib/catalog'
 import type { L10n } from '@/lib/localized'
 import { btnGhost, btnSm, input, Label } from './ui'
 import L10nField from './L10nField'
+import L10nRichField from './L10nRichField'
+import { useStableKeys } from './useStableKeys'
 import ListControls, { move } from './ListControls'
 
 type ListProps<T> = { items: T[]; onChange: (v: T[]) => void }
@@ -62,10 +64,11 @@ const AddBtn = ({ onClick, children }: { onClick: () => void; children: React.Re
 
 export function SectionsEditor({ items, onChange }: ListProps<Section>) {
   const set = (i: number, p: Partial<Section>) => onChange(items.map((s, j) => (j === i ? { ...s, ...p } : s)))
+  const keys = useStableKeys(items)
   return (
     <div className="space-y-3">
       {items.map((s, i) => (
-        <Row key={i} i={i} n={items.length} items={items} onChange={onChange as never} what={`section ${i + 1}`} summary={s.heading?.en || s.image}>
+        <Row key={keys[i]} i={i} n={items.length} items={items} onChange={onChange as never} what={`section ${i + 1}`} summary={s.heading?.en || s.image}>
           <label className="flex items-center gap-2 text-sm text-neutral-700">
             <input
               type="checkbox"
@@ -78,7 +81,7 @@ export function SectionsEditor({ items, onChange }: ListProps<Section>) {
             Full-width banner (image shown edge to edge, heading and text above it)
           </label>
           <L10nField label="Heading" value={s.heading} onChange={(heading) => set(i, { heading })} />
-          <L10nField label="Text" multiline rows={4} value={s.body} onChange={(body) => set(i, { body })} />
+          <L10nRichField label="Text" compact minHeight={140} value={s.body} onChange={(body) => set(i, { body })} />
           <label className="block">
             <Label hint={s.layout === 'banner' ? 'required for a banner, http(s) URL' : 'optional http(s) URL'}>Image</Label>
             <input className={`${input} font-mono text-xs`} value={s.image ?? ''} onChange={(e) => set(i, { image: e.target.value })} />
@@ -130,12 +133,13 @@ export function InTheBoxEditor({ items, onChange }: ListProps<L10n>) {
 
 export function FaqEditor({ items, onChange }: ListProps<FaqItem>) {
   const set = (i: number, p: Partial<FaqItem>) => onChange(items.map((s, j) => (j === i ? { ...s, ...p } : s)))
+  const keys = useStableKeys(items)
   return (
     <div className="space-y-3">
       {items.map((f, i) => (
-        <Row key={i} i={i} n={items.length} items={items} onChange={onChange as never} what={`question ${i + 1}`} summary={f.q?.en}>
+        <Row key={keys[i]} i={i} n={items.length} items={items} onChange={onChange as never} what={`question ${i + 1}`} summary={f.q?.en}>
           <L10nField label="Question" value={f.q} onChange={(q) => set(i, { q })} />
-          <L10nField label="Answer" multiline rows={3} value={f.a} onChange={(a) => set(i, { a })} />
+          <L10nRichField label="Answer" compact minHeight={100} value={f.a} onChange={(a) => set(i, { a })} />
         </Row>
       ))}
       <AddBtn onClick={() => onChange([...items, { q: {}, a: {} }])}>Add question</AddBtn>

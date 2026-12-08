@@ -3,6 +3,8 @@ import { isSellable, storefrontWhere } from '@/lib/visibility'
 import type { Locale } from '@/i18n/routing'
 import type { L10n } from '@/lib/localized'
 import { loadPricer, type Pricer } from '@/lib/promotions'
+import { isHtml } from '@/lib/rich-text'
+import { sanitizeHtml } from '@/lib/sanitize'
 
 export type TemplateKind = 'SIMPLE' | 'DETAILED'
 export type SortKey = 'new' | 'price-asc' | 'price-desc'
@@ -212,6 +214,15 @@ export async function getCategoryPage(
 
 // ---------- products ----------
 
+/** The storefront renders markup as HTML, so it is sanitized on read too (translation and import also write these). */
+function safeRich(v: unknown): L10n {
+  const out: L10n = { ...asL10n(v) }
+  for (const [l, s] of Object.entries(out) as [keyof L10n, unknown][]) {
+    if (typeof s === 'string' && isHtml(s)) out[l] = sanitizeHtml(s)
+  }
+  return out
+}
+
 export async function getProductBySlug(
   slug: string,
   opts: { includeDraft?: boolean } = {},
@@ -245,10 +256,10 @@ export async function getProductBySlug(
     subtitle: asL10n(row.subtitle),
     shortSpec: asL10n(row.shortSpec),
     descriptionHtml: asL10n(row.descriptionHtml),
-    sections: asArray<Section>(row.sections),
+    sections: asArray<Section>(row.sections).map((s) => ({ ...s, body: safeRich(s.body) })),
     highlights: asArray<Highlight>(row.highlights),
     inTheBox: asArray<L10n>(row.inTheBox),
-    faq: asArray<FaqItem>(row.faq),
+    faq: asArray<FaqItem>(row.faq).map((f) => ({ ...f, a: safeRich(f.a) })),
     specs,
     images: asArray<string>(row.images),
     category: {

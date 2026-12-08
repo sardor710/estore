@@ -30,7 +30,7 @@ export default async function EditProductPage({
   if (!product) notFound()
   const categories = cats.map((c) => {
     const n = (c.name ?? {}) as L10n
-    return { id: c.id, label: n.en || n.uz || n.ru || c.slug }
+    return { id: c.id, label: n.en || n.uz || n.ru || c.slug, template: c.template }
   })
   const title = product.input.title.en || product.input.title.uz || product.input.slug
 

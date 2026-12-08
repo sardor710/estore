@@ -192,6 +192,23 @@ describe('translateProduct', () => {
     expect(d.en).toContain('class="x"')
   })
 
+  it('sanitizes translated rich section text and FAQ answers, and keeps plain ones plain', async () => {
+    const p = await mkProduct({
+      sections: [{ heading: { en: 'H' }, body: { en: '<p><strong>Rich</strong></p>' } }, { heading: { en: 'P' }, body: { en: 'a < b' } }],
+      faq: [{ q: { en: 'Q?' }, a: { en: '<p>Yes</p>' } }],
+    })
+    const evil: Translator = {
+      async translate(texts, to) {
+        return texts.map((s) => (s.startsWith('<p') ? `<p onclick="x()">[${to}]</p><script>1</script>` : `${s} <${to}>`))
+      },
+    }
+    await translateProduct(p.id, { translator: evil })
+    const row = (await reload(p.id)) as any
+    expect(row.sections[0].body.uz).toBe('<p>[uz]</p>')
+    expect(row.faq[0].a.ru).toBe('<p>[ru]</p>')
+    expect(row.sections[1].body.uz).toBe('a < b <uz>')
+  })
+
   it('translator receives the sanitized-or-raw EN HTML intact (tags/attributes)', async () => {
     const p = await mkProduct()
     const seen: string[] = []

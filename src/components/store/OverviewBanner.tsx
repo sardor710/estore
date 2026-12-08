@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import RichText from './RichText'
 
 /**
  * One full-width overview banner (imported from anker.com): optional heading + text above an edge-to-edge
@@ -18,7 +19,7 @@ export default function OverviewBanner({ heading, body, image, imageMobile }: { 
       {(heading || body) && (
         <div className="mx-auto max-w-4xl px-4 pb-6 pt-12 text-center sm:px-6 sm:pt-16">
           {heading && <h2 className="text-2xl font-extrabold tracking-tight text-neutral-900 sm:text-4xl">{heading}</h2>}
-          {body && <p className="mx-auto mt-3 max-w-2xl leading-relaxed text-neutral-600 sm:text-lg">{body}</p>}
+          <RichText value={body} htmlClass="mx-auto mt-3 max-w-2xl" plainClass="mx-auto mt-3 max-w-2xl leading-relaxed text-neutral-600 sm:text-lg" />
         </div>
       )}
       <picture className="mx-auto block max-w-[1920px]">

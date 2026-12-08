@@ -412,6 +412,23 @@ describe('importAnkerProduct', () => {
     expect(after.reviewed).toEqual({ uz: true, ru: false })
   })
 
+  it('refresh keeps section text the admin formatted, including a section added by hand', async () => {
+    type S = { heading: Record<string, string>; body: Record<string, string> }
+    const r = await importAnkerProduct(URL_A120F, { fetchHtml: fetchFixture })
+    const prod = await prisma.product.findUniqueOrThrow({ where: { id: r.productId } })
+    const sections = prod.sections as unknown as S[]
+    const plainSecond = sections[1].body.en
+    sections[0].body = { en: '<p><strong>mine</strong></p>' }
+    sections.push({ heading: { en: 'Hand written' }, body: { en: '<p>extra</p>' } })
+    await prisma.product.update({ where: { id: prod.id }, data: { sections } })
+    await refreshAnkerProduct(prod.id, { fetchHtml: fetchFixture })
+    const after = (await prisma.product.findUniqueOrThrow({ where: { id: prod.id } })).sections as unknown as S[]
+    expect(after[0].body.en).toBe('<p><strong>mine</strong></p>')
+    expect(after[1].body.en).toBe(plainSecond)
+    expect(after.filter((s) => s.heading.en === 'Hand written').map((s) => s.body.en)).toEqual(['<p>extra</p>'])
+    expect(after.length).toBe(sections.length)
+  })
+
   it('refresh adds a variant that appeared upstream with price 0', async () => {
     const r = await importAnkerProduct(URL_A120F, { fetchHtml: fetchFixture })
     await prisma.variant.deleteMany({ where: { sku: 'B120FJ41' } })

@@ -8,6 +8,7 @@ import { loadPromotionInput, savePromotion, type PromotionInput } from './promot
 import type { Staff } from './session'
 import type { L10n } from '@/lib/localized'
 import type { FaqItem, Highlight, Section, SpecGroup } from '@/lib/catalog'
+import { isHtml } from '@/lib/rich-text'
 import { SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, SLUG_RE, STALE_PRODUCT, STALE_STOCK, checkPublishable, cleanL10n, isProductImageUrl, type ActionResult, type BulkActionInput, type BulkResult, type EditBaseline, type ProductInput, type UpdateResult } from './products-shared'
 
 export * from './products-shared'
@@ -41,10 +42,21 @@ function cleanSourceFields(s: Record<string, unknown> | null | undefined): { sou
     ...(s?.hidden === true ? { hidden: true as const } : {}),
   }
 }
+/** Overview text and FAQ answers: markup is sanitized, plain text is stored as typed. */
+function cleanRichL10n(v: unknown): L10n {
+  const out = cleanL10n(v)
+  for (const [l, s] of Object.entries(out) as [keyof L10n, string][]) {
+    if (!isHtml(s)) continue
+    const clean = sanitizeHtml(s)
+    if (clean) out[l] = clean
+    else delete out[l]
+  }
+  return out
+}
 function cleanSections(v: unknown): Section[] {
   return (Array.isArray(v) ? v : []).map((s) => ({
     heading: cleanL10n(s?.heading),
-    body: cleanL10n(s?.body),
+    body: cleanRichL10n(s?.body),
     ...(typeof s?.image === 'string' && s.image ? { image: s.image } : {}),
     ...(typeof s?.imageMobile === 'string' && /^https?:\/\//i.test(s.imageMobile) ? { imageMobile: s.imageMobile } : {}),
     ...(s?.layout === 'banner' ? { layout: 'banner' as const } : {}),
@@ -205,7 +217,7 @@ export async function updateProduct(id: number, rawInput: ProductInput, baseline
           sections: cleanSections(input.sections),
           highlights: cleanHighlights(input.highlights),
           inTheBox: (Array.isArray(input.inTheBox) ? input.inTheBox : []).map(cleanL10n).filter((x) => Object.keys(x).length),
-          faq: (Array.isArray(input.faq) ? input.faq : []).map((f) => ({ q: cleanL10n(f?.q), a: cleanL10n(f?.a), ...cleanSourceFields(f) })),
+          faq: (Array.isArray(input.faq) ? input.faq : []).map((f) => ({ q: cleanL10n(f?.q), a: cleanRichL10n(f?.a), ...cleanSourceFields(f) })),
           specs: cleanSpecs(input.specs),
           images,
           reviewed: { uz: input.reviewed?.uz === true, ru: input.reviewed?.ru === true },

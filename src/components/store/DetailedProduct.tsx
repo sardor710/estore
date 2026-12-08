@@ -1,4 +1,5 @@
 import { getTranslations } from 'next-intl/server'
+import RichText from './RichText'
 import { BatteryCharging, Bluetooth, Check, Clock, Headphones, Plug, ShieldCheck, Volume2, Wifi, Zap, type LucideIcon } from 'lucide-react'
 import type { CardProduct, ProductDetail } from '@/lib/catalog'
 import type { Locale } from '@/i18n/routing'
@@ -111,7 +112,7 @@ export default async function DetailedProduct({
                 )}
                 <div className={s.image ? '' : 'max-w-3xl md:col-span-2'}>
                   <h2 className="text-2xl font-extrabold tracking-tight text-neutral-900 sm:text-3xl">{l10n(s.heading, locale)}</h2>
-                  <p className="mt-4 whitespace-pre-line leading-relaxed text-neutral-600">{l10n(s.body, locale)}</p>
+                  <RichText value={l10n(s.body, locale)} htmlClass="mt-4" plainClass="mt-4 whitespace-pre-line leading-relaxed text-neutral-600" />
                 </div>
               </section>
             ))}
@@ -168,7 +169,7 @@ export default async function DetailedProduct({
                       +
                     </span>
                   </summary>
-                  <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-neutral-600">{l10n(f.a, locale)}</p>
+                  <RichText value={l10n(f.a, locale)} htmlClass="rich-content--compact mt-3" plainClass="mt-3 whitespace-pre-line text-sm leading-relaxed text-neutral-600" />
                 </details>
               ))}
             </div>

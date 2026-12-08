@@ -95,7 +95,7 @@ export default function ProductEditor({
   initialNotice,
 }: {
   product: EditorProduct
-  categories: Option[]
+  categories: (Option & { template: string })[]
   brands: Option[]
   promotions: ProductPromotion[]
   initialNotice?: string
@@ -124,6 +124,7 @@ export default function ProductEditor({
   }
   const publishReason = checkPublishable(data.variants)
   const score = completeness(data)
+  const simpleLayout = (data.templateOverride ?? categories.find((c) => c.id === data.categoryId)?.template) === 'SIMPLE'
 
   // Leaving the page (reload, close, external link) with unsaved changes asks first.
   useEffect(() => {
@@ -316,6 +317,7 @@ export default function ProductEditor({
     ),
     content: (
       <>
+        {simpleLayout ? <Notice kind="info">This product uses the Simple page layout, which does not show overview sections or FAQ.</Notice> : null}
         <Section id="desc" title="Description">
           <L10nRichField key={`${product.id}-${version}`} label="Description" value={data.descriptionHtml} onChange={(descriptionHtml) => patch({ descriptionHtml })} />
           <p className="text-xs text-neutral-500">Sanitized on save. On the detailed page template the description is shown only when there are no feature sections.</p>
@@ -324,13 +326,13 @@ export default function ProductEditor({
           <HighlightsEditor items={data.highlights} onChange={(highlights) => patch({ highlights })} />
         </Section>
         <Section id="sec" title="Feature sections">
-          <SectionsEditor items={data.sections} onChange={(sections) => patch({ sections })} />
+          <SectionsEditor key={version} items={data.sections} onChange={(sections) => patch({ sections })} />
         </Section>
         <Section id="box" title="In the box">
           <InTheBoxEditor items={data.inTheBox} onChange={(inTheBox) => patch({ inTheBox })} />
         </Section>
         <Section id="faq" title="FAQ">
-          <FaqEditor items={data.faq} onChange={(faq) => patch({ faq })} />
+          <FaqEditor key={version} items={data.faq} onChange={(faq) => patch({ faq })} />
         </Section>
       </>
     ),

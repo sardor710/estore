@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { isHtml } from '@/lib/rich-text'
 import { sanitizeHtml } from '@/lib/sanitize'
 import enMessages from '../../../messages/en.json'
 import uzMessages from '../../../messages/uz.json'
@@ -29,6 +30,10 @@ export function needsTranslation(value: string): boolean {
 type Slot = { en: string; assign: (translated: string) => void }
 
 /** Registers `obj[locale]` as the target for `obj.en` when EN text is non-empty. */
+/** Overview text and FAQ answers are HTML only once an admin formatted them. */
+const richSlot = (slots: Slot[], obj: unknown, locale: TargetLocale) =>
+  l10nSlot(slots, obj, locale, isObj(obj) && typeof obj.en === 'string' && isHtml(obj.en))
+
 function l10nSlot(slots: Slot[], obj: unknown, locale: TargetLocale, html = false) {
   if (!isObj(obj)) return
   const en = obj.en
@@ -58,14 +63,14 @@ function collectProductSlots(w: Working, locale: TargetLocale): Slot[] {
   for (const s of w.sections) {
     if (!isObj(s)) continue
     l10nSlot(slots, s.heading, locale)
-    l10nSlot(slots, s.body, locale)
+    richSlot(slots, s.body, locale)
   }
   for (const h of w.highlights) if (isObj(h)) l10nSlot(slots, h.title, locale)
   for (const b of w.inTheBox) l10nSlot(slots, b, locale)
   for (const f of w.faq) {
     if (!isObj(f)) continue
     l10nSlot(slots, f.q, locale)
-    l10nSlot(slots, f.a, locale)
+    richSlot(slots, f.a, locale)
   }
   for (const g of w.specs) {
     if (!isObj(g)) continue

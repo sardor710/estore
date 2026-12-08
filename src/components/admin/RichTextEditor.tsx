@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { CKEditor } from '@ckeditor/ckeditor5-react'
 import {
   Alignment, AutoLink, Bold, BlockQuote, ClassicEditor, Essentials, GeneralHtmlSupport, Heading, Image, ImageCaption,
@@ -24,13 +24,22 @@ export default function RichTextEditor({
   onChange,
   label,
   minHeight = 240,
+  compact = false,
+  onReady,
 }: {
   value: string
   onChange: (html: string) => void
   label: string
   minHeight?: number
+  /** Narrow fields (list rows): the toolbar folds into a "more" menu instead of wrapping. */
+  compact?: boolean
+  /** The editor's own serialization of `value`, before anybody typed. */
+  onReady?: (html: string) => void
 }) {
   const id = useId()
+  // The editor keeps the first callback it saw in some paths; always call the current one.
+  const change = useRef(onChange)
+  change.current = onChange
   return (
     <div>
       <span id={`${id}-label`}>
@@ -40,7 +49,8 @@ export default function RichTextEditor({
         <CKEditor
           editor={ClassicEditor}
           data={value}
-          onChange={(_event, editor) => onChange(editor.getData())}
+          onReady={(editor) => onReady?.(editor.getData())}
+          onChange={(_event, editor) => change.current(editor.getData())}
           config={{
             licenseKey: 'GPL',
             label,
@@ -54,7 +64,7 @@ export default function RichTextEditor({
                 'undo', 'redo', '|', 'heading', '|', 'bold', 'italic', 'underline', 'strikethrough', '|', 'link', '|',
                 'bulletedList', 'numberedList', 'blockQuote', '|', 'alignment', '|', 'insertTable', 'uploadImage', 'mediaEmbed', '|', 'sourceEditing',
               ],
-              shouldNotGroupWhenFull: true,
+              shouldNotGroupWhenFull: !compact,
             },
             heading: {
               options: [

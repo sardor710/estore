@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { isHtml } from '@/lib/rich-text'
 import { sanitizeHtml } from '@/lib/sanitize'
 import { upsertBrandByName } from '@/lib/admin/brands'
 import {
@@ -282,6 +283,22 @@ function mergeItems<T extends AnyObj>(fresh: T[], old: unknown, keyOf: (i: AnyOb
 /** Kept as-is on refresh: imported overview items (by sourceKey, whatever the admin made of them) and every banner. */
 const isImported = (s: AnyObj) => (typeof s.sourceKey === 'string' && s.sourceKey !== '') || s.layout === 'banner'
 const enOf = (field: string) => (i: AnyObj) => (isRec(i[field]) ? (i[field] as { en?: string }).en : undefined)
+const isFormatted = (s: AnyObj) => isHtml(enOf('body')(s) ?? '')
+
+/** Text sections from the source page; a body the admin formatted wins, and formatted sections are never dropped. */
+function mergeTextSections(fresh: AnyObj[], old: AnyObj[]): AnyObj[] {
+  const mine = old.filter(isFormatted)
+  const used = new Set<AnyObj>()
+  const merged = mergeItems(fresh, old, enOf('heading')).map((m) => {
+    const o = mine.find((x) => !used.has(x) && (enOf('heading')(x) === enOf('heading')(m) || enOf('body')(x) === enOf('body')(m)))
+    if (o) {
+      used.add(o)
+      return { ...m, body: o.body }
+    }
+    return m
+  })
+  return [...merged, ...mine.filter((o) => !used.has(o))]
+}
 
 /** Re-fetch the source page and refresh images/specs/highlights/EN text. Never touches price, stock or uz/ru text. */
 export async function refreshAnkerProduct(
@@ -306,7 +323,7 @@ export async function refreshAnkerProduct(
       highlights: mergeItems(buildHighlights(p), prod.highlights, enOf('title')),
       sections: [
         // imported overview items are owned by the admin once on the product (even if turned into a text row)
-        ...mergeItems(buildSections(p), oldSections.filter((s) => !isImported(s)), enOf('heading')),
+        ...mergeTextSections(buildSections(p), oldSections.filter((s) => !isImported(s))),
         ...appendNewBySourceKey(oldSections.filter(isImported), buildBanners(p)),
       ] as never,
       faq: appendNewBySourceKey(prod.faq, buildFaq(p)) as never,
