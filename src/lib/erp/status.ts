@@ -15,7 +15,7 @@ export async function getErpStatus(): Promise<ErpStatus> {
     prisma.setting.findUnique({ where: { key: 'erp.lastReconcileAt' } }),
     prisma.setting.findUnique({ where: { key: 'erp.lastReconcileResult' } }),
     prisma.erpOutbox.count({ where: { status: { in: ['PENDING', 'RUNNING'] } } }),
-    prisma.variant.count({ where: { erpLinkedAt: null } }),
+    prisma.variant.count({ where: { erpLinkedAt: null, product: { erpHold: false } } }),
     prisma.erpOutbox.findMany({
       where: { status: 'FAILED' },
       orderBy: { id: 'desc' },

@@ -2,14 +2,18 @@ import Link from 'next/link'
 import { Download, Package } from 'lucide-react'
 import { prisma } from '@/lib/db'
 import { requirePermission } from '@/lib/admin/session'
-import { PRODUCTS_PAGE_SIZE, PRODUCT_SORTS, listParamsToQuery, parseListParams, queryProducts, type ProductListParams, type ProductSort } from '@/lib/admin/product-list'
+import { cookies } from 'next/headers'
+import { PRODUCTS_PAGE_SIZE, PRODUCT_SORTS, SKUS_PAGE_SIZE, listParamsToQuery, parseListParams, queryProducts, querySkus, type ProductListParams, type ProductRow, type ProductSort } from '@/lib/admin/product-list'
+import { categoryPaths } from '@/lib/admin/category-tree'
 import { brandOptions } from '@/lib/admin/brands'
 import { listPromotions } from '@/lib/admin/promotions'
 import { getSettings } from '@/lib/settings'
 import { tashkentDay } from '@/lib/analytics/visitor'
-import type { L10n } from '@/lib/localized'
 import { EmptyState, Label, PageHeader, Toolbar, btn, btnGhost, input } from '@/components/admin/ui'
 import ProductTable from '@/components/admin/ProductTable'
+import SkuTable from '@/components/admin/SkuTable'
+import ViewToggle from '@/components/admin/ViewToggle'
+import AddProductDialog from '@/components/admin/AddProductDialog'
 
 export const metadata = { title: 'Products' }
 
@@ -18,24 +22,31 @@ const defaultDir = (s: ProductSort) => (s === 'title' ? 'asc' : 'desc')
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requirePermission('catalog')
-  const params = parseListParams(await searchParams)
-  const [{ rows, total }, cats, brands, promos, settings] = await Promise.all([
-    queryProducts(params),
+  const raw = await searchParams
+  const params = parseListParams(raw)
+  // An explicit ?view= wins; otherwise the remembered choice.
+  const remembered = (await cookies()).get('za_products_view')?.value
+  const view = raw.view === 'skus' || (raw.view === undefined && remembered === 'skus') ? 'skus' : 'grouped'
+  params.view = view === 'skus' ? 'skus' : undefined
+  const [grouped, skus, cats, brands, promos, settings] = await Promise.all([
+    view === 'grouped' ? queryProducts(params) : null,
+    view === 'skus' ? querySkus(params) : null,
     prisma.category.findMany({ orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }),
     brandOptions(),
     listPromotions(),
     getSettings(),
   ])
-  const categories = cats.map((c) => {
-    const n = (c.name ?? {}) as L10n
-    return { id: c.id, label: n.en || n.uz || n.ru || c.slug }
-  })
+  const categories = categoryPaths(cats).map((c) => ({ id: c.id, label: c.label }))
+  const total = grouped?.total ?? skus!.total
+  const pageSize = view === 'skus' ? SKUS_PAGE_SIZE : PRODUCTS_PAGE_SIZE
+  const noun = view === 'skus' ? 'SKU' : 'product'
+  const toRow = ({ updatedAt, createdAt: _c, ...r }: ProductRow) => ({ ...r, updated: tashkentDay(updatedAt) })
   // Bulk "add to promotion" only offers promotions that list products (category/brand promos have no product list).
   const productPromos = promos.filter((p) => p.targetType === 'PRODUCT' && p.state !== 'expired').map((p) => ({ id: p.id, label: `${p.name} (${p.state})` }))
 
   const sort = params.sort ?? 'updated'
   const dir = params.dir ?? defaultDir(sort)
-  const pages = Math.max(1, Math.ceil(total / PRODUCTS_PAGE_SIZE))
+  const pages = Math.max(1, Math.ceil(total / pageSize))
   const page = Math.min(params.page ?? 1, pages)
   const href = (over: Partial<ProductListParams>) => {
     const qs = listParamsToQuery({ ...params, ...over })
@@ -47,9 +58,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       return [s, href({ sort: s === 'updated' ? undefined : s, dir: nextDir === defaultDir(s) ? undefined : nextDir, page: undefined })]
     }),
   ) as Record<ProductSort, string>
-  const exportQs = listParamsToQuery({ ...params, page: undefined })
-  const { page: _page, sort: _sort, dir: _dir, ...filters } = params
-  const filtered = Object.keys(filters).length > 0
+  const exportQs = listParamsToQuery({ ...params, page: undefined, view: undefined })
+  const { page: _page, sort: _sort, dir: _dir, view: _view, ...filters } = params
+  const filtered = Object.values(filters).some((v) => v !== undefined)
+  const resetHref = view === 'skus' ? '/admin/products?view=skus' : '/admin/products?view=grouped'
 
   return (
     <>
@@ -60,10 +72,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             <a href={`/api/admin/products/export${exportQs ? `?${exportQs}` : ''}`} className={btnGhost}>
               Export CSV
             </a>
-            <Link href="/admin/import" className={btn}>
+            <Link href="/admin/import" className={btnGhost}>
               <Download size={16} aria-hidden />
               Import from Anker
             </Link>
+            <AddProductDialog categories={categories} brands={brands} />
           </>
         }
       />
@@ -133,11 +146,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <label className="flex items-center gap-2 text-sm text-neutral-700">
             <input className="size-4" type="checkbox" name="incomplete" value="1" defaultChecked={params.incomplete === true} /> Incomplete only
           </label>
+          <input type="hidden" name="view" value={view} />
           {params.sort ? <input type="hidden" name="sort" value={params.sort} /> : null}
           {params.dir ? <input type="hidden" name="dir" value={params.dir} /> : null}
           <span className="mr-auto" />
           {filtered ? (
-            <Link href="/admin/products" className={`${btnGhost} !py-1.5`}>
+            <Link href={resetHref} className={`${btnGhost} !py-1.5`}>
               Reset
             </Link>
           ) : null}
@@ -148,18 +162,22 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       </form>
       </Toolbar>
 
-      <p className="mb-3 text-sm text-neutral-600" aria-live="polite">
-        {total} product{total === 1 ? '' : 's'}
-        {filtered ? (total === 1 ? ' matches these filters' : ' match these filters') : ''}. Click a price or stock value to edit it (Enter saves).
-      </p>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-neutral-600" aria-live="polite">
+          {total} {noun}
+          {total === 1 ? '' : 's'}
+          {filtered ? (total === 1 ? ' matches these filters' : ' match these filters') : ''}.
+        </p>
+        <ViewToggle view={view} groupedHref={`/admin/products?${[listParamsToQuery({ ...params, view: undefined, page: undefined }), 'view=grouped'].filter(Boolean).join('&')}`} skusHref={href({ view: 'skus', page: undefined })} />
+      </div>
 
-      {rows.length === 0 ? (
+      {total === 0 ? (
         <EmptyState
           icon={Package}
-          title={filtered ? 'No products match these filters.' : 'No products yet. Import one from Anker.'}
+          title={filtered ? 'No products match these filters.' : view === 'skus' ? 'No SKUs yet.' : 'No products yet. Add one or import from Anker.'}
           action={
             filtered ? (
-              <Link href="/admin/products" className={btnGhost}>
+              <Link href={resetHref} className={btnGhost}>
                 Reset
               </Link>
             ) : (
@@ -170,9 +188,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             )
           }
         />
+      ) : skus ? (
+        <SkuTable rows={skus.rows.map((r) => ({ product: toRow(r.product), variant: r.variant }))} sort={sort} dir={dir} sortHrefs={sortHrefs} lowStockThreshold={settings.lowStockThreshold} />
       ) : (
         <ProductTable
-          rows={rows.map(({ updatedAt, createdAt: _c, ...r }) => ({ ...r, updated: tashkentDay(updatedAt) }))}
+          rows={grouped!.rows.map(toRow)}
           sort={sort}
           dir={dir}
           sortHrefs={sortHrefs}

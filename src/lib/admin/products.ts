@@ -8,6 +8,7 @@ import { loadPromotionInput, savePromotion, type PromotionInput } from './promot
 import type { Staff } from './session'
 import type { L10n } from '@/lib/localized'
 import type { FaqItem, Highlight, Section, SpecGroup } from '@/lib/catalog'
+import { slugify } from '@/lib/importer/anker-parse'
 import { setMainCategory } from './categories'
 import { isHtml } from '@/lib/rich-text'
 import { SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, SLUG_RE, STALE_PRODUCT, STALE_STOCK, checkPublishable, cleanL10n, isProductImageUrl, type ActionResult, type BulkActionInput, type BulkResult, type EditBaseline, type ProductInput, type UpdateResult } from './products-shared'
@@ -25,7 +26,7 @@ export async function publishProduct(id: number): Promise<ActionResult> {
   if (reason) return { ok: false, error: reason }
   const t = (p.title ?? {}) as L10n
   if (!Object.values(t).some((v) => typeof v === 'string' && v.trim())) return { ok: false, error: 'The product needs a title before publishing.' }
-  await prisma.product.update({ where: { id }, data: { status: 'PUBLISHED' } })
+  await prisma.product.update({ where: { id }, data: { status: 'PUBLISHED', erpHold: false } })
   // Going live with blank SEO texts: generate them (texts staff wrote are kept).
   await autoFillProductSeo(id)
   return { ok: true }
@@ -479,6 +480,7 @@ export async function duplicateProduct(id: number, actor: Staff): Promise<number
       extraCategories: { create: src.extraCategories.map((x) => ({ categoryId: x.categoryId })) },
       templateOverride: src.templateOverride,
       status: 'DRAFT',
+      erpHold: true,
       brandId: src.brandId,
       ...(src.seoTitle !== null ? { seoTitle: j(src.seoTitle) } : {}),
       ...(src.seoDescription !== null ? { seoDescription: j(src.seoDescription) } : {}),
@@ -513,4 +515,111 @@ export async function duplicateProduct(id: number, actor: Staff): Promise<number
   })
   await logActivity(actor, 'create', 'product', copy.id, `Duplicated product #${id} as #${copy.id} "${slug}"`)
   return copy.id
+}
+
+export type CreateProductInput = { title: L10n; brandId: number | null; categoryId: number; sku: string }
+export type CreateProductResult = { ok: true; id: number } | { ok: false; errors: Record<string, string> }
+
+/** A product typed in by hand: a draft with one unpriced SKU, kept out of ERPNext until it is first published. */
+export async function createProduct(input: CreateProductInput, actor: Staff): Promise<CreateProductResult> {
+  const errors: Record<string, string> = {}
+  const title = cleanL10n(input.title)
+  const name = (title.en || title.uz || title.ru || '').trim()
+  const sku = str(input.sku).trim()
+  if (!name) errors.title = 'Give the product a name.'
+  if (!isInt(input.categoryId) || !(await prisma.category.findUnique({ where: { id: input.categoryId }, select: { id: true } }))) errors.categoryId = 'Choose a category.'
+  if (input.brandId !== null && (!isInt(input.brandId) || !(await prisma.brand.findUnique({ where: { id: input.brandId }, select: { id: true } })))) errors.brandId = 'Choose an existing brand (or none).'
+  if (!sku) errors.sku = 'SKU is required.'
+  else if (await prisma.variant.findUnique({ where: { sku }, select: { id: true } })) errors.sku = 'This SKU is already used.'
+  if (Object.keys(errors).length) return { ok: false, errors }
+
+  const slug = await firstFree(slugify(name) || 'product', async (s) => Boolean(await prisma.product.findUnique({ where: { slug: s }, select: { id: true } })))
+  const created = await prisma.product.create({
+    data: {
+      slug,
+      categoryId: input.categoryId,
+      brandId: input.brandId,
+      status: 'DRAFT',
+      erpHold: true,
+      title,
+      subtitle: {},
+      shortSpec: {},
+      descriptionHtml: {},
+      sections: [],
+      highlights: [],
+      inTheBox: [],
+      faq: [],
+      specs: [],
+      images: [],
+      reviewed: { uz: false, ru: false },
+      variants: { create: [{ sku, name: {}, priceUzs: 0, stock: 0, sortOrder: 0 }] },
+    },
+  })
+  await logActivity(actor, 'create', 'product', created.id, `Added product "${name}" (${sku})`)
+  return { ok: true, id: created.id }
+}
+
+export type VariantPatch = { priceUzs?: number; compareAtUzs?: number | null; stock?: number; colorHex?: string | null; imageIndex?: number | null }
+
+/** The quick-edit panel of the product list. `expected` guards price/stock against a change made meanwhile. */
+export async function updateVariantQuick(variantId: number, patch: VariantPatch, expected: { priceUzs?: number; stock?: number }, actor: Staff): Promise<ActionResult> {
+  const fail = (error: string) => ({ ok: false as const, error })
+  if (!isInt(variantId)) return fail('Variant not found.')
+  const cur = await prisma.variant.findUnique({ where: { id: variantId }, include: { product: { select: { id: true, status: true, images: true } } } })
+  if (!cur) return fail('Variant not found.')
+  const count = (v: unknown) => isInt(v) && v >= 0
+  const data: VariantPatch = {}
+  if (patch.priceUzs !== undefined) {
+    if (!count(patch.priceUzs)) return fail('Price must be a whole number >= 0.')
+    data.priceUzs = patch.priceUzs
+  }
+  if (patch.stock !== undefined) {
+    if (!count(patch.stock)) return fail('Stock must be a whole number >= 0.')
+    data.stock = patch.stock
+  }
+  if (patch.compareAtUzs !== undefined) {
+    if (patch.compareAtUzs !== null && !count(patch.compareAtUzs)) return fail('Old price must be empty or a whole number >= 0.')
+    data.compareAtUzs = patch.compareAtUzs
+  }
+  if (patch.colorHex !== undefined) {
+    if (patch.colorHex !== null && !HEX_RE.test(patch.colorHex)) return fail('Color must look like #aabbcc.')
+    data.colorHex = patch.colorHex
+  }
+  if (patch.imageIndex !== undefined) {
+    const images = Array.isArray(cur.product.images) ? cur.product.images.length : 0
+    if (patch.imageIndex !== null && (!count(patch.imageIndex) || patch.imageIndex >= images)) return fail('That photo no longer exists.')
+    data.imageIndex = patch.imageIndex
+  }
+  if (!Object.keys(data).length) return fail('Nothing to change.')
+  if (cur.erpLinkedAt && erpFlagOn() && (data.priceUzs !== undefined || data.stock !== undefined)) return fail('ERP_MANAGED')
+  if (cur.product.status === 'PUBLISHED' && data.priceUzs === 0) return fail('This product is live: every variant needs a price above 0.')
+  const guard: { priceUzs?: number; stock?: number } = {}
+  if (data.priceUzs !== undefined && expected.priceUzs !== undefined) guard.priceUzs = expected.priceUzs
+  if (data.stock !== undefined && expected.stock !== undefined) guard.stock = expected.stock
+  const done = await prisma.$transaction(async (tx) => {
+    const r = await tx.variant.updateMany({ where: { id: variantId, ...guard }, data })
+    if (r.count !== 1) return false
+    await tx.product.update({ where: { id: cur.product.id }, data: { updatedAt: new Date() } })
+    return true
+  })
+  if (!done) return fail('STALE')
+  await logActivity(actor, 'update', 'product', cur.product.id, `Quick edit of ${cur.sku}: ${Object.keys(data).join(', ')}`)
+  return { ok: true }
+}
+
+export async function deleteVariant(variantId: number, actor: Staff): Promise<ActionResult> {
+  const cur = isInt(variantId) ? await prisma.variant.findUnique({ where: { id: variantId }, include: { product: { select: { id: true, status: true } } } }) : null
+  if (!cur) return { ok: false, error: 'Variant not found.' }
+  const result = await prisma.$transaction(async (tx): Promise<ActionResult> => {
+    const open = await tx.orderLine.count({ where: { variantId, order: { status: { in: ['NEW', 'CONFIRMED', 'SHIPPING'] } } } })
+    if (open) return { ok: false, error: `${cur.sku} is in an open order (new, confirmed or out for delivery) and cannot be deleted.` }
+    if (cur.product.status === 'PUBLISHED' && (await tx.variant.count({ where: { productId: cur.product.id } })) <= 1) {
+      return { ok: false, error: `${cur.sku} is the last SKU of a live product. Unpublish or delete the product instead.` }
+    }
+    await tx.variant.delete({ where: { id: variantId } })
+    await tx.product.update({ where: { id: cur.product.id }, data: { updatedAt: new Date() } })
+    return { ok: true }
+  })
+  if (result.ok) await logActivity(actor, 'delete', 'product', cur.product.id, `Deleted SKU ${cur.sku}`)
+  return result
 }

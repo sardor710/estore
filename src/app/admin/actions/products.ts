@@ -16,6 +16,13 @@ import {
   type EditBaseline,
   type InlineVariantResult,
   type ProductInput,
+  createProduct,
+  deleteVariant,
+  updateVariantQuick,
+  type CreateProductInput,
+  type CreateProductResult,
+  type VariantPatch,
+  type ActionResult,
 } from '@/lib/admin/products'
 import { loadEditorProduct, type EditorProduct } from '@/lib/admin/product-view'
 import { saveSpecLabels, type SpecLabelRow } from '@/lib/admin/translations'
@@ -123,4 +130,31 @@ export async function duplicateProductAction(id: number): Promise<{ ok: true; id
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Could not duplicate the product.' }
   }
+}
+
+export async function createProductAction(input: CreateProductInput): Promise<CreateProductResult> {
+  const staff = await requirePermission('catalog')
+  const r = await createProduct(input, staff)
+  if (r.ok) revalidatePath('/admin/products')
+  return r
+}
+
+export async function updateVariantQuickAction(variantId: number, patch: VariantPatch, expected: { priceUzs?: number; stock?: number }): Promise<ActionResult> {
+  const staff = await requirePermission('catalog')
+  const r = await updateVariantQuick(variantId, patch, expected, staff)
+  if (r.ok) {
+    refreshStorefront()
+    revalidatePath('/admin/products')
+  }
+  return r
+}
+
+export async function deleteVariantAction(variantId: number): Promise<ActionResult> {
+  const staff = await requirePermission('catalog')
+  const r = await deleteVariant(variantId, staff)
+  if (r.ok) {
+    refreshStorefront()
+    revalidatePath('/admin/products')
+  }
+  return r
 }

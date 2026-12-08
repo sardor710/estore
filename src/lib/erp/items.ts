@@ -122,7 +122,8 @@ export type EnsureResult = { created: number; updated: number; failed: { sku: st
  */
 export async function ensureErpItems(opts: { variantIds?: number[]; all?: boolean; withImages?: boolean; openingStock?: boolean } = {}): Promise<EnsureResult> {
   const variants = await prisma.variant.findMany({
-    where: opts.variantIds ? { id: { in: opts.variantIds } } : opts.all ? {} : { erpLinkedAt: null },
+    // Products added by hand wait until they are first published (Product.erpHold).
+    where: opts.variantIds ? { id: { in: opts.variantIds } } : { product: { erpHold: false }, ...(opts.all ? {} : { erpLinkedAt: null }) },
     include: { product: { include: { brand: true } } },
     orderBy: [{ productId: 'asc' }, { sortOrder: 'asc' }, { id: 'asc' }],
   })

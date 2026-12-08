@@ -6,6 +6,7 @@ import { categoryAncestry, loadActiveRules, priceTargetFor } from '@/lib/promoti
 import type { L10n } from '@/lib/localized'
 import { completeness } from './products-shared'
 import { variantThumb } from './variant-display'
+import { categoryPaths } from './category-tree'
 
 // Admin product list: URL params -> filters, sorting and paging over computed per-product facts
 // (price range, stock state, completeness, active promotion). The catalog is small (hundreds of
@@ -29,9 +30,11 @@ export type ProductListParams = {
   sort?: ProductSort
   dir?: 'asc' | 'desc'
   page?: number
+  /** 'skus' = one row per SKU; the default is one row per product. */
+  view?: 'skus'
 }
 
-export type ProductRowVariant = { id: number; sku: string; name: string; priceUzs: number; stock: number; colorHex: string | null; image: string | null; erpManaged?: boolean }
+export type ProductRowVariant = { id: number; sku: string; name: string; priceUzs: number; stock: number; colorHex: string | null; image: string | null; compareAtUzs: number | null; imageIndex: number | null; erpManaged?: boolean }
 
 export type ProductRow = {
   id: number
@@ -41,6 +44,10 @@ export type ProductRow = {
   isDemo: boolean
   image: string | null
   category: string
+  /** "Parent › Sub" of the main category. */
+  categoryPath: string
+  extraCategories: string[]
+  images: string[]
   brand: string | null
   variants: ProductRowVariant[]
   minPrice: number
@@ -103,6 +110,7 @@ export function parseListParams(sp: SearchParams): ProductListParams {
   if (dir === 'asc' || dir === 'desc') out.dir = dir
   const page = posInt(one(sp.page))
   if (page && page > 1) out.page = page
+  if (one(sp.view) === 'skus') out.view = 'skus'
   return out
 }
 
@@ -129,7 +137,7 @@ const defaultDir = (s: ProductSort): 'asc' | 'desc' => (s === 'title' ? 'asc' : 
 async function matching(p: ProductListParams): Promise<ProductRow[]> {
   const now = new Date()
   const erpOn = erpFlagOn()
-  const [rows, settings, rules, ancestry] = await Promise.all([
+  const [rows, settings, rules, ancestry, cats] = await Promise.all([
     prisma.product.findMany({
       where: {
         ...(p.status ? { status: p.status } : {}),
@@ -141,7 +149,9 @@ async function matching(p: ProductListParams): Promise<ProductRow[]> {
     getSettings(),
     loadActiveRules(prisma, now),
     categoryAncestry(),
+    prisma.category.findMany(),
   ])
+  const paths = new Map(categoryPaths(cats).map((c) => [c.id, c.label]))
   const promoNames = new Map(
     (rules.length ? await prisma.promotion.findMany({ where: { id: { in: rules.map((r) => r.id) } }, select: { id: true, name: true } }) : []).map((r) => [r.id, r.name]),
   )
@@ -180,8 +190,11 @@ async function matching(p: ProductListParams): Promise<ProductRow[]> {
       isDemo: r.isDemo,
       image: images[0] ?? null,
       category: display(r.category.name, r.category.slug),
+      categoryPath: paths.get(r.categoryId) ?? display(r.category.name, r.category.slug),
+      extraCategories: r.extraCategories.flatMap((x) => paths.get(x.categoryId) ?? []),
+      images,
       brand: r.brand?.name ?? null,
-      variants: r.variants.map((v) => ({ id: v.id, sku: v.sku, name: display(v.name, v.sku), priceUzs: v.priceUzs, stock: v.stock, colorHex: v.colorHex, image: variantThumb(images, v.imageIndex), erpManaged: erpOn && Boolean(v.erpLinkedAt) })),
+      variants: r.variants.map((v) => ({ id: v.id, sku: v.sku, name: display(v.name, v.sku), priceUzs: v.priceUzs, stock: v.stock, colorHex: v.colorHex, image: variantThumb(images, v.imageIndex), compareAtUzs: v.compareAtUzs, imageIndex: v.imageIndex, erpManaged: erpOn && Boolean(v.erpLinkedAt) })),
       minPrice: prices.length ? Math.min(...prices) : 0,
       maxPrice: prices.length ? Math.max(...prices) : 0,
       totalStock,
@@ -234,6 +247,33 @@ export async function queryProducts(p: ProductListParams): Promise<{ rows: Produ
   const pages = Math.max(1, Math.ceil(all.length / PRODUCTS_PAGE_SIZE))
   const page = Math.min(p.page ?? 1, pages)
   return { rows: all.slice((page - 1) * PRODUCTS_PAGE_SIZE, page * PRODUCTS_PAGE_SIZE), total: all.length }
+}
+
+export const SKUS_PAGE_SIZE = 50
+export type SkuRow = { product: ProductRow; variant: ProductRowVariant }
+
+/** One row per SKU. Stock and price filters, and their sorts, apply to the SKU itself. */
+export async function querySkus(p: ProductListParams): Promise<{ rows: SkuRow[]; total: number }> {
+  const { stock, priceMin, priceMax, ...rest } = p
+  const [products, settings] = await Promise.all([matching(rest), getSettings()])
+  const needle = p.q?.toLowerCase()
+  const all = products.flatMap((product) => {
+    // A search that names the product shows all its SKUs; otherwise only the SKUs it names.
+    const byProduct = !needle || !product.variants.some((v) => v.sku.toLowerCase().includes(needle)) || product.slug.includes(needle)
+    return product.variants
+      .filter((v) => byProduct || v.sku.toLowerCase().includes(needle!))
+      .filter((v) => !stock || (stock === 'out' ? v.stock <= 0 : stock === 'in' ? v.stock > 0 : v.stock > 0 && v.stock <= settings.lowStockThreshold))
+      .filter((v) => (priceMin === undefined || v.priceUzs >= priceMin) && (priceMax === undefined || v.priceUzs <= priceMax))
+      .map((variant) => ({ product, variant }))
+  })
+  if (p.sort === 'price' || p.sort === 'stock') {
+    const key = p.sort === 'price' ? 'priceUzs' : 'stock'
+    const sign = p.dir === 'asc' ? 1 : -1
+    all.sort((a, b) => sign * (a.variant[key] - b.variant[key]) || a.variant.id - b.variant.id)
+  }
+  const pages = Math.max(1, Math.ceil(all.length / SKUS_PAGE_SIZE))
+  const page = Math.min(p.page ?? 1, pages)
+  return { rows: all.slice((page - 1) * SKUS_PAGE_SIZE, page * SKUS_PAGE_SIZE), total: all.length }
 }
 
 // ---------- CSV ----------
