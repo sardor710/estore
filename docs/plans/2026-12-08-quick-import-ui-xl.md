@@ -5,7 +5,7 @@
 ## Progress
 | Status | Wave | Done | Last updated | Next action |
 |---|---|---|---|---|
-| Done | 4 | 11/11 | 2026-12-08 | Owner tries it; commit if asked |
+| Done | 4 | 11/11 | 2026-12-08 | Owner tries it |
 
 Status values: `Draft – requirement` → `Draft – plan` → `Executing` → `Done` | `Done – partial` | `Blocked`
 Markers: `[ ]` pending · `[~]` in progress · `[x]` done (+evidence) · `[!]` blocked (+reason) · `[-]` dropped
@@ -112,7 +112,7 @@ Code: `git checkout ebee38e -- scripts/erp/quick-import`, then rerun `install.py
 - 2026-12-08 (after review): menu roles changed from purchasing to System Manager + Accounts Manager, because purchase-only roles cannot save; Save now asks before saving prices entered under the other currency. To be told to the owner.
 
 ## Result
-Delivered: side menu entry and new screen, live. · Checks run: 13/13 rule tests; 44/44 browser checks on a copy; ledger check; live install check. · Gaps: not clicked through on live (no login used); review items 7 and 9. · Follow-ups: owner's first real import; commit and push.
+Delivered: side menu entry and new screen, live. · Checks run: 13/13 rule tests; 44/44 browser checks on a copy; ledger check; live install check. · Gaps: not clicked through on live (no login used); review items 7 and 9. · Follow-ups: owner's first real import.
 
 ## Handoff
-Done and live. Changes in scripts/erp/quick-import are uncommitted (last commit ebee38e is the old page). Reinstall with the steps at the top of install.py.
+Done, live, committed and pushed (30c0bf5; ebee38e is the old page). Reinstall with the steps at the top of install.py.
