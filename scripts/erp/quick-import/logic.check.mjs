@@ -73,3 +73,52 @@ test('builds one submitted stock invoice', () => {
   assert.equal(debt.conversion_rate, 1)
   assert.ok(!debt.is_paid && !debt.paid_amount)
 })
+
+const prices = () => QI.lastPrices([
+  { item_code: 'ABC-1', currency: 'UZS', rate: 900 },
+  { item_code: 'ABC-1', currency: 'USD', rate: 7 },
+  { item_code: 'ABC-1', currency: 'UZS', rate: 800 },
+])
+
+test('suggests the newest price of the same currency only', () => {
+  const m = prices()
+  assert.equal(QI.suggest(m, 'ABC-1', 'UZS'), 900)
+  assert.equal(QI.suggest(m, 'ABC-1', 'USD'), 7)
+  assert.ok(Number.isNaN(QI.suggest(m, 'SER-A', 'UZS')))
+})
+
+test('currency switch re-prices pre-filled lines and keeps typed ones', () => {
+  const lines = [{ ...line('ABC-1', 1, 900), auto: true }, { ...line('ABC-1', 1, 555), auto: false }, { ...line('SER-A', 1, NaN), auto: true }]
+  QI.reprice(lines, prices(), 'USD')
+  assert.deepEqual(lines.map((l) => l.price), [7, 555, NaN])
+  const only = [{ ...line('SER-A', 1, 900), auto: true }]
+  QI.reprice(only, prices(), 'USD')
+  assert.ok(Number.isNaN(only[0].price), 'a som price must not stay as dollars')
+})
+
+test('qty steps never go below 1', () => {
+  assert.equal(QI.step(NaN, 1), 1)
+  assert.equal(QI.step(1, -1), 1)
+  assert.equal(QI.step(5, 1), 6)
+  assert.equal(QI.step(2.5, 1), 1)
+})
+
+test('counts products and pieces', () => {
+  assert.deepEqual(QI.counts([line('a', 2, 1), line('b', NaN, 1), line('c', 3, 1)]), { products: 3, pieces: 5 })
+})
+
+test('totals what is owed per currency, som first', () => {
+  const d = (outstanding_amount, party_account_currency) => ({ outstanding_amount, party_account_currency })
+  assert.deepEqual(QI.owed([d(10.1, 'USD'), d(500, 'UZS'), d(0.2, 'USD')]), [{ currency: 'UZS', total: 500 }, { currency: 'USD', total: 10.3 }])
+  assert.deepEqual(QI.owed([]), [])
+})
+
+test('finds prices entered under another currency', () => {
+  const lines = [{ ...line('a', 1, 150000), priceCur: 'UZS' }, { ...line('b', 1, 7), priceCur: 'USD' }, { ...line('c', 1, 7), auto: true }, { ...line('d', 1, NaN), priceCur: 'UZS' }]
+  assert.deepEqual(QI.otherCurrency(lines, 'USD').map((l) => l.item_code), ['a'])
+})
+
+test('a price per box is not suggested for a single piece', () => {
+  const m = QI.lastPrices([{ item_code: 'a', currency: 'UZS', rate: 1000000, conversion_factor: 10 }, { item_code: 'a', currency: 'UZS', rate: 90000, conversion_factor: 1 }])
+  assert.equal(QI.suggest(m, 'a', 'UZS'), 90000)
+})

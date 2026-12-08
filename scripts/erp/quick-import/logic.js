@@ -86,5 +86,32 @@
     return doc
   }
 
-  globalThis.QI = { COMPANY, WAREHOUSE, CASH, num, round2, splitSerials, readRows, validate, account, total, invoice }
+  // rows: submitted purchase rows, newest first
+  function lastPrices(rows) {
+    const map = new Map()
+    for (const r of rows) {
+      const key = r.item_code + '|' + r.currency
+      if ((r.conversion_factor || 1) === 1 && !map.has(key)) map.set(key, r.rate)
+    }
+    return map
+  }
+  const suggest = (map, code, currency) => (map.has(code + '|' + currency) ? map.get(code + '|' + currency) : NaN)
+  // Only prices the page filled in itself follow the currency; typed ones are left alone.
+  function reprice(lines, map, currency) {
+    for (const l of lines) if (l.auto) l.price = suggest(map, l.item_code, currency)
+  }
+
+  // Typed or uploaded prices stay on a currency switch, so Save has to ask about them.
+  const otherCurrency = (lines, currency) => lines.filter((l) => !l.auto && l.priceCur && l.priceCur !== currency && positive(l.price))
+
+  const step = (qty, delta) => (Number.isInteger(qty) ? Math.max(1, qty + delta) : 1)
+  const counts = (lines) => ({ products: lines.length, pieces: lines.reduce((n, l) => n + (wholeQty(l.qty) ? l.qty : 0), 0) })
+
+  function owed(debts) {
+    const sums = new Map()
+    for (const d of debts) sums.set(d.party_account_currency, round2((sums.get(d.party_account_currency) || 0) + d.outstanding_amount))
+    return [...sums].map(([currency, total]) => ({ currency, total })).sort((a, b) => (a.currency === 'UZS' ? -1 : b.currency === 'UZS' ? 1 : a.currency.localeCompare(b.currency)))
+  }
+
+  globalThis.QI = { COMPANY, WAREHOUSE, CASH, num, round2, splitSerials, readRows, validate, account, total, invoice, lastPrices, suggest, reprice, otherCurrency, step, counts, owed }
 })()

@@ -1,16 +1,13 @@
-frappe.ready(function () {
-  if (!document.getElementById('qi')) return
-  if (!frappe.session || frappe.session.user === 'Guest') {
-    location.href = '/login?redirect-to=/quick-import'
-    return
-  }
-
-  document.getElementById('qi').innerHTML = window.QI_HTML
-  const $id = (id) => document.getElementById(id)
+// Runs inside the ERP side menu. `root` is the shadow root of the Custom HTML Block; it runs again on every visit.
+function startQuickImport(root) {
+  const host = root.querySelector('#qi')
+  if (!host) return
+  host.innerHTML = window.QI_HTML
+  const $id = (id) => root.getElementById(id)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const money = (n, cur) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }).replace(/,/g, ' ') + ' ' + cur
   const state = { supplier: '', currency: 'UZS', rate: NaN, mode: '', lines: [] }
-  let items = [], itemByName = new Map(), supplierCurrency = null, supplierReady = false, busy = false
+  let items = [], itemByName = new Map(), stock = new Map(), prices = new Map(), supplierCurrency = null, supplierReady = false, busy = false
 
   // Not frappe.call: on website pages it never reports a refused request back to the caller.
   const NO_ANSWER = 'The server did not answer. Check "All purchases" before saving again.'
@@ -40,7 +37,6 @@ frappe.ready(function () {
     const box = $id('qi-msg')
     box.className = ok ? 'ok' : 'bad'
     box.innerHTML = text
-    if (text) box.scrollIntoView({ block: 'nearest' })
   }
   const fail = (e) => say(esc(e.message || e), false)
 
@@ -69,17 +65,25 @@ frappe.ready(function () {
     const a = state.supplier ? QI.account(supplierCurrency, state.currency) : {}
     $id('qi-note').textContent = a.error || a.note || ''
   }
-  async function newSupplier() {
-    const name = (prompt('New supplier name') || '').trim()
-    if (!name) return
-    try {
-      const doc = await call('frappe.client.insert', { doc: { doctype: 'Supplier', supplier_name: name } })
-      await loadSuppliers(doc.name)
-    } catch (e) { fail(e) }
+  function newSupplier() {
+    const dialog = new frappe.ui.Dialog({
+      title: 'New supplier',
+      fields: [{ fieldname: 'name', fieldtype: 'Data', label: 'Supplier name', reqd: 1 }],
+      primary_action_label: 'Add',
+      primary_action: async ({ name }) => {
+        dialog.hide()
+        try {
+          const doc = await call('frappe.client.insert', { doc: { doctype: 'Supplier', supplier_name: name.trim() } })
+          await loadSuppliers(doc.name)
+        } catch (e) { fail(e) }
+      },
+    })
+    dialog.show()
   }
   function setCurrency(cur) {
     state.currency = cur
-    $id('qi-currency').value = cur
+    root.querySelector('input[name=qi-currency][value=' + cur + ']').checked = true
+    QI.reprice(state.lines, prices, cur)
     $id('qi-rate-box').hidden = cur !== 'USD'
     showNote()
     render()
@@ -108,24 +112,32 @@ frappe.ready(function () {
     $id('qi-results').innerHTML = hits.map((i) => '<button type="button" class="qi-hit" data-code="' + esc(i.name) + '">' + picture(i) + '<span>' + esc(i.item_name) + '<small>' + esc(i.name) + '</small></span></button>').join('')
   }
   function add(code) {
-    let line = state.lines.find((l) => l.item_code === code)
-    if (!line) state.lines.push((line = { item_code: code, qty: 1, price: NaN, serials: [] }))
+    if (!state.lines.some((l) => l.item_code === code)) {
+      state.lines.push({ item_code: code, qty: 1, price: QI.suggest(prices, code, state.currency), serials: [], auto: true })
+    }
     $id('qi-search').value = ''
     search()
     render()
   }
 
+  const shown = (n) => (Number.isNaN(n) ? '' : n)
   function render() {
     $id('qi-lines').innerHTML = state.lines.map((l, i) => {
       const item = itemByName.get(l.item_code)
       const serial = item.has_serial_no
         ? '<textarea data-i="' + i + '" data-f="serials" rows="2" placeholder="Serial numbers, one per line' + (item.serial_no_series ? ' (empty = automatic)' : '') + '">' + esc(l.serials.join('\n')) + '</textarea>'
         : ''
-      return '<tr><td>' + picture(item) + '</td><td>' + esc(item.item_name) + '<small>' + esc(l.item_code) + '</small>' + serial + '</td>' +
-        '<td><input class="qi-qty" inputmode="numeric" aria-label="Qty" data-i="' + i + '" data-f="qty" value="' + (Number.isNaN(l.qty) ? '' : l.qty) + '"></td>' +
-        '<td><input class="qi-price" inputmode="decimal" aria-label="Import price" data-i="' + i + '" data-f="price" value="' + (Number.isNaN(l.price) ? '' : l.price) + '"></td>' +
-        '<td id="qi-sum-' + i + '"></td><td><button type="button" class="qi-btn" data-remove="' + i + '" aria-label="Remove">×</button></td></tr>'
-    }).join('')
+      const hint = Number.isNaN(QI.suggest(prices, l.item_code, state.currency)) && item.last_purchase_rate > 0
+        ? '<small>last: ' + esc(money(item.last_purchase_rate, 'UZS')) + '</small>' : ''
+      return '<div class="qi-line">' + (picture(item) || '<span></span>') +
+        '<div>' + esc(item.item_name) + '<small>' + esc(l.item_code) + ' · in stock: ' + (stock.get(l.item_code) || 0) + '</small>' + serial + '</div>' +
+        '<div class="qi-stepper"><button type="button" class="qi-btn" data-step="-1" data-i="' + i + '" aria-label="One less">−</button>' +
+          '<input inputmode="numeric" aria-label="Qty" data-i="' + i + '" data-f="qty" value="' + shown(l.qty) + '">' +
+          '<button type="button" class="qi-btn" data-step="1" data-i="' + i + '" aria-label="One more">+</button></div>' +
+        '<div><input class="qi-price" inputmode="decimal" aria-label="Import price" placeholder="Price" data-i="' + i + '" data-f="price" value="' + shown(l.price) + '">' + hint + '</div>' +
+        '<div class="qi-sum" id="qi-sum-' + i + '"></div>' +
+        '<button type="button" class="qi-x" data-remove="' + i + '" aria-label="Remove">×</button></div>'
+    }).join('') || '<div class="qi-empty">Search a product above, or upload an Excel file.</div>'
     totals()
   }
   function totals() {
@@ -133,9 +145,11 @@ frappe.ready(function () {
       const sum = QI.total([l])
       $id('qi-sum-' + i).textContent = Number.isNaN(sum) ? '' : money(sum, state.currency)
     })
+    const n = QI.counts(state.lines)
     const t = QI.total(state.lines.filter((l) => l.qty > 0 && l.price > 0))
-    const inSom = state.currency === 'USD' && state.rate > 0 ? ' = ' + money(Math.round(t * state.rate), 'UZS') : ''
-    $id('qi-total').textContent = state.lines.length ? 'Total: ' + money(t, state.currency) + inSom : ''
+    const inSom = state.currency === 'USD' && state.rate > 0 ? '<small>= ' + esc(money(Math.round(t * state.rate), 'UZS')) + '</small>' : ''
+    $id('qi-count').textContent = n.products + (n.products === 1 ? ' product · ' : ' products · ') + n.pieces + ' pcs'
+    $id('qi-total').innerHTML = esc(money(t, state.currency)) + inSom
   }
 
   async function upload(file) {
@@ -148,7 +162,7 @@ frappe.ready(function () {
       const matrix = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: true, defval: '' })
       const read = QI.readRows(matrix, items)
       if (read.errors.length) return say(esc('Nothing was loaded from the file:\n' + read.errors.slice(0, 20).join('\n')), false)
-      state.lines = read.lines
+      state.lines = read.lines.map((l) => ({ ...l, priceCur: state.currency }))
       render()
       say(esc(read.lines.length + ' products loaded. Check them, choose Prepaid or Debt, then press Save.'), true)
     } catch (e) { fail(e) }
@@ -163,16 +177,34 @@ frappe.ready(function () {
     const acc = errors.length ? null : QI.account(supplierCurrency, state.currency)
     if (acc && acc.error) errors.push(acc.error)
     if (errors.length) return say(esc(errors.join('\n')), false)
+    const other = QI.otherCurrency(state.lines, state.currency)
+    if (!other.length) return send(acc)
+    const was = other[0].priceCur, now = state.currency
+    frappe.confirm(
+      other.length + ' price(s) were entered while the currency was <b>' + was + '</b>, for example ' + esc(money(other[0].price, '')) + '. Save them as <b>' + now + '</b>?',
+      () => {
+        if (state.currency !== now) return
+        other.forEach((l) => (l.priceCur = now))
+        save()
+      })
+  }
+  async function send(acc) {
+    if (busy) return
     setBusy(true)
     try {
       const doc = await call('frappe.client.insert', { doc: QI.invoice(state, acc.creditTo) })
       state.lines = []
       state.mode = ''
-      document.querySelectorAll('input[name=qi-mode]').forEach((r) => (r.checked = false))
+      root.querySelectorAll('input[name=qi-mode]').forEach((r) => (r.checked = false))
       render()
-      await pickSupplier()
-      await loadDebts()
-      say('Saved ' + link(doc.name) + ': ' + esc(money(doc.grand_total, doc.currency)) + ', ' + (doc.is_paid ? 'paid' : 'debt') + '. Stock is updated.', true)
+      // Say it is saved before reloading: a failed reload must not look like a failed save.
+      const saved = 'Saved ' + link(doc.name) + ': ' + esc(money(doc.grand_total, doc.currency)) + ', ' + (doc.is_paid ? 'paid' : 'debt') + '. Stock is updated.'
+      say(saved, true)
+      try {
+        await pickSupplier()
+        await refresh()
+        render()
+      } catch (e) { say(saved + ' The lists did not reload; refresh the page.', true) }
     } catch (e) { fail(e) }
     setBusy(false)
   }
@@ -182,29 +214,52 @@ frappe.ready(function () {
   }
   const link = (name) => '<a href="/app/purchase-invoice/' + encodeURIComponent(name) + '">' + esc(name) + '</a>'
 
-  // ---- debts
-  async function loadDebts() {
-    const list = await getList('Purchase Invoice', ['name', 'supplier', 'posting_date', 'outstanding_amount', 'party_account_currency'],
-      { company: QI.COMPANY, docstatus: 1, outstanding_amount: ['>', 0] }, { order_by: 'posting_date asc' })
-    $id('qi-debts').innerHTML = list.length
-      ? list.map((d) => '<tr><td>' + esc(d.supplier) + '<small>' + link(d.name) + ' · ' + esc(d.posting_date) + '</small></td><td>' + esc(money(d.outstanding_amount, d.party_account_currency)) + '</td>' +
-          '<td><button type="button" class="qi-btn" data-pay="' + esc(d.name) + '" data-due="' + d.outstanding_amount + '" data-cur="' + esc(d.party_account_currency) + '">Mark paid</button></td></tr>').join('')
-      : '<tr><td>No debts.</td></tr>'
+  // ---- money and history
+  async function refresh() {
+    const company = { company: QI.COMPANY, docstatus: 1 }
+    const [bins, bought, debts, recent] = await Promise.all([
+      getList('Bin', ['item_code', 'actual_qty'], { warehouse: QI.WAREHOUSE }),
+      getList('Purchase Invoice', ['currency', '`tabPurchase Invoice Item`.item_code as item_code', '`tabPurchase Invoice Item`.rate as rate', '`tabPurchase Invoice Item`.conversion_factor as conversion_factor'],
+        { ...company, is_return: 0 }, { order_by: '`tabPurchase Invoice`.creation desc', limit_page_length: 3000 }),
+      getList('Purchase Invoice', ['name', 'supplier', 'posting_date', 'outstanding_amount', 'party_account_currency'],
+        { ...company, outstanding_amount: ['>', 0] }, { order_by: 'posting_date asc' }),
+      getList('Purchase Invoice', ['name', 'supplier', 'posting_date', 'grand_total', 'currency', 'outstanding_amount'],
+        company, { order_by: 'creation desc', limit_page_length: 5 }),
+    ])
+    stock = new Map(bins.map((b) => [b.item_code, b.actual_qty]))
+    prices = QI.lastPrices(bought)
+    $id('qi-owed').innerHTML = '<div class="qi-chips">' + QI.owed(debts).map((o) => '<span class="qi-chip">' + esc(money(o.total, o.currency)) + '</span>').join('') + '</div>'
+    $id('qi-debts').innerHTML = debts.map((d) => '<div class="qi-item"><div>' + esc(d.supplier) + '<small>' + link(d.name) + ' · ' + esc(d.posting_date) + '</small></div>' +
+      '<div class="qi-amount">' + esc(money(d.outstanding_amount, d.party_account_currency)) + '</div>' +
+      '<button type="button" class="qi-btn" data-pay="' + esc(d.name) + '" data-due="' + d.outstanding_amount + '" data-cur="' + esc(d.party_account_currency) + '">Mark paid</button></div>').join('') ||
+      '<div class="qi-empty">No debts.</div>'
+    $id('qi-recent').innerHTML = recent.map((d) => '<div class="qi-item"><div>' + esc(d.supplier) + '<small>' + link(d.name) + ' · ' + esc(d.posting_date) + '</small></div>' +
+      '<div class="qi-amount">' + esc(money(d.grand_total, d.currency)) + (d.outstanding_amount > 0 ? '<small class="qi-owes">debt</small>' : '<small>paid</small>') + '</div></div>').join('') ||
+      '<div class="qi-empty">Nothing yet.</div>'
   }
-  async function pay(name, due, cur) {
-    if (busy) return
-    const typed = prompt('How much did you pay, in ' + cur + '?', due)
-    if (typed === null) return
-    const amount = QI.round2(QI.num(typed))
-    if (!(amount > 0) || amount > due) return say(esc('Enter an amount between 0 and ' + due + '.'), false)
-    let rate = 1
-    if (cur === 'USD') {
-      const suggested = await cbuRate()
-      const t = prompt("Today's exchange rate, 1 USD = how many UZS?", suggested || '')
-      if (t === null) return
-      rate = QI.num(t)
-      if (!(rate > 0)) return say('Enter the exchange rate.', false)
-    }
+
+  function pay(name, due, cur) {
+    if (busy) return say('Still saving. Press "Mark paid" again in a moment.', false)
+    const fields = [{ fieldname: 'amount', fieldtype: 'Data', label: 'Amount paid (' + cur + ')', default: String(due), reqd: 1 }]
+    if (cur === 'USD') fields.push({ fieldname: 'rate', fieldtype: 'Data', label: "Today's rate: 1 USD = UZS", reqd: 1 })
+    const dialog = new frappe.ui.Dialog({
+      title: 'Mark paid: ' + name,
+      fields,
+      primary_action_label: 'Save payment',
+      primary_action: (values) => {
+        const amount = QI.round2(QI.num(values.amount))
+        const rate = cur === 'USD' ? QI.num(values.rate) : 1
+        if (!(amount > 0) || amount > due) return frappe.show_alert({ message: 'Enter an amount between 0 and ' + due, indicator: 'red' })
+        if (!(rate > 0)) return frappe.show_alert({ message: 'Enter the exchange rate', indicator: 'red' })
+        dialog.hide()
+        sendPayment(name, cur, amount, rate)
+      },
+    })
+    dialog.show()
+    if (cur === 'USD') cbuRate().then((r) => { if (r && !dialog.get_value('rate')) dialog.set_value('rate', String(r)) })
+  }
+  async function sendPayment(name, cur, amount, rate) {
+    if (busy) return say('Something is still saving. Press "Mark paid" again in a moment.', false)
     setBusy(true)
     try {
       const pe = await call('erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry', { dt: 'Purchase Invoice', dn: name, bank_account: QI.CASH })
@@ -215,51 +270,66 @@ frappe.ready(function () {
       })
       pe.references[0].allocated_amount = amount
       await call('frappe.client.insert', { doc: pe })
-      await loadDebts()
-      say(esc('Payment of ' + money(amount, cur) + ' saved for ' + name + '.'), true)
+      const saved = esc('Payment of ' + money(amount, cur) + ' saved for ' + name + '.')
+      say(saved, true)
+      await refresh().catch(() => say(saved + ' The lists did not reload; refresh the page.', true))
     } catch (e) { fail(e) }
     setBusy(false)
   }
 
   // ---- wiring
-  const root = $id('qi')
-  root.addEventListener('input', (e) => {
+  // The desk's keyboard shortcuts cannot see that the cursor is in a box in here.
+  host.addEventListener('keydown', (e) => e.stopPropagation())
+  host.addEventListener('input', (e) => {
     const t = e.target
     if (t.id === 'qi-search') return search()
     if (t.id === 'qi-rate') { state.rate = QI.num(t.value); return totals() }
-    if (t.name === 'qi-mode') { state.mode = t.value; return }
     if (t.dataset.f) {
       const line = state.lines[t.dataset.i]
       line[t.dataset.f] = t.dataset.f === 'serials' ? QI.splitSerials(t.value) : QI.num(t.value)
+      if (t.dataset.f === 'price') Object.assign(line, { auto: false, priceCur: state.currency })
       totals()
     }
   })
-  root.addEventListener('change', (e) => {
+  host.addEventListener('change', (e) => {
     const t = e.target
     if (t.id === 'qi-supplier') pickSupplier().catch(fail)
-    if (t.id === 'qi-currency') setCurrency(t.value)
+    if (t.name === 'qi-currency') setCurrency(t.value)
+    if (t.name === 'qi-mode') state.mode = t.value
     if (t.id === 'qi-file' && t.files[0]) { upload(t.files[0]); t.value = '' }
   })
-  root.addEventListener('click', (e) => {
+  host.addEventListener('click', (e) => {
     const t = e.target.closest('button')
     if (!t) return
     if (t.id === 'qi-save') save()
     else if (t.id === 'qi-new-supplier') newSupplier()
     else if (t.dataset.code) add(t.dataset.code)
-    else if (t.dataset.remove) { state.lines.splice(Number(t.dataset.remove), 1); render() }
+    else if (t.dataset.step) {
+      const line = state.lines[t.dataset.i]
+      line.qty = QI.step(line.qty, Number(t.dataset.step))
+      host.querySelector('input[data-f=qty][data-i="' + t.dataset.i + '"]').value = line.qty
+      totals()
+    } else if (t.dataset.remove) { state.lines.splice(Number(t.dataset.remove), 1); render() }
     else if (t.dataset.pay) pay(t.dataset.pay, Number(t.dataset.due), t.dataset.cur)
   })
 
-  const script = document.createElement('script')
-  script.src = '/files/quick-import-xlsx.js'
-  document.head.appendChild(script)
+  if (!window.XLSX && !document.querySelector('script[data-qi-xlsx]')) {
+    const script = document.createElement('script')
+    script.src = '/files/quick-import-xlsx.js'
+    script.dataset.qiXlsx = '1'
+    document.head.appendChild(script)
+  }
 
+  render()
   ;(async () => {
-    items = await getList('Item', ['name', 'item_name', 'image', 'has_serial_no', 'serial_no_series'], { disabled: 0, is_stock_item: 1, has_variants: 0 }, { order_by: 'item_name asc' })
+    items = await getList('Item', ['name', 'item_name', 'image', 'has_serial_no', 'serial_no_series', 'last_purchase_rate'], { disabled: 0, is_stock_item: 1, has_variants: 0 }, { order_by: 'item_name asc' })
     itemByName = new Map(items.map((i) => [i.name, i]))
+    await refresh()
+    QI.reprice(state.lines, prices, state.currency)
+    render()
     await loadSuppliers()
-    await loadDebts()
+    search()
     const rate = await cbuRate()
     if (rate && !$id('qi-rate').value) { $id('qi-rate').value = rate; state.rate = rate; totals() }
   })().catch(fail)
-})
+}
