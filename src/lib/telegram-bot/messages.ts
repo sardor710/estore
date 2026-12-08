@@ -70,9 +70,9 @@ export const LANGUAGE_FLAGS: Record<BotLocale, string> = { uz: '🇺🇿', ru: '
 const line = (url: string | null) => (url ? `\n${url}` : '')
 
 const uz: BotCopy = {
-  shop: 'Elektronika doʻkoni',
+  shop: 'Zanko',
   welcome: (site) =>
-    'Assalomu alaykum! Bu «Elektronika doʻkoni» boti.\n\n' +
+    'Assalomu alaykum! Bu «Zanko» boti.\n\n' +
     'Saytda shaxsiy kabinetga kirish uchun «Telegram orqali kirish» tugmasini bosing — bot shu yerda ochiladi va qolganini oʻzi soʻraydi.' +
     line(site),
   askContact: 'Kirish uchun telefon raqamingizni yuboring: pastdagi «Raqamimni yuborish» tugmasini bosing.',
@@ -83,12 +83,12 @@ const uz: BotCopy = {
   badPhone: 'Kechirasiz, kirish faqat Oʻzbekiston raqami (+998) bilan ishlaydi. Buyurtmani saytda kirmasdan ham berishingiz mumkin.',
   phoneReceived: 'Rahmat, raqamingiz qabul qilindi.',
   confirmPrompt:
-    'Kimdir sizning Telegramingiz orqali «Elektronika doʻkoni» saytiga kirmoqda. ' +
+    'Kimdir sizning Telegramingiz orqali «Zanko» saytiga kirmoqda. ' +
     'Faqat hozir saytga OʻZINGIZ kirayotgan boʻlsangiz davom eting. Birov yuborgan havola orqali kirishni hech qachon tasdiqlamang.\n\n' +
     'Saytda koʻrinib turgan kodni tanlang:',
   signedIn: 'Tayyor, siz saytga kirdingiz — saytga qayting.',
   newSignIn: (time) =>
-    `«Elektronika doʻkoni» saytiga yangi kirish: ${time} (Toshkent vaqti).\n\nBu siz emasmisiz? Barcha qurilmalardan chiqish uchun /logout buyrugʻini yuboring.`,
+    `«Zanko» saytiga yangi kirish: ${time} (Toshkent vaqti).\n\nBu siz emasmisiz? Barcha qurilmalardan chiqish uchun /logout buyrugʻini yuboring.`,
   wrongCode: 'Kodlar mos kelmadi — kirish bekor qilindi. Saytda qaytadan boshlang.',
   tooManyAttempts: 'Urinishlar juda koʻp. Bir daqiqadan keyin qaytadan urinib koʻring.',
   mismatch: 'Bu kirish soʻrovi sizga tegishli emas.',
@@ -96,7 +96,7 @@ const uz: BotCopy = {
   signedOutAll: 'Barcha qurilmalardan chiqildi',
   noAccount: 'Bu Telegram hisobiga bogʻlangan akkaunt yoʻq',
   relinked:
-    'Bu Telegram hisobi «Elektronika doʻkoni» akkauntidan uzildi: telefon raqamingiz boshqa Telegram hisobiga bogʻlandi. ' +
+    'Bu Telegram hisobi «Zanko» akkauntidan uzildi: telefon raqamingiz boshqa Telegram hisobiga bogʻlandi. ' +
     'Agar buni siz qilgan boʻlsangiz, hech narsa qilish shart emas.',
   phoneLinked: 'Raqamingiz bogʻlandi ✓ Endi doʻkonga qayting va buyurtmani rasmiylashtiring — buyurtma holati haqida xabarlar shu yerga keladi.',
   openShopButton: '🛍 Doʻkonni ochish',
@@ -134,7 +134,7 @@ const uz: BotCopy = {
 }
 
 const ru: BotCopy = {
-  shop: 'Магазин электроники',
+  shop: 'Zanko',
   welcome: (site) =>
     'Здравствуйте! Это бот «Магазина электроники».\n\n' +
     'Чтобы войти в личный кабинет, нажмите на сайте «Войти через Telegram» — бот откроется здесь и сам всё спросит.' +
@@ -147,12 +147,12 @@ const ru: BotCopy = {
   badPhone: 'К сожалению, войти можно только с узбекским номером (+998). Заказ на сайте можно оформить и без входа.',
   phoneReceived: 'Спасибо, номер получен.',
   confirmPrompt:
-    'Кто-то входит на сайт «Магазин электроники» через ваш Telegram. ' +
+    'Кто-то входит на сайт «Zanko» через ваш Telegram. ' +
     'Продолжайте, только если прямо сейчас на сайт входите ВЫ сами. Никогда не подтверждайте вход по ссылке, которую вам кто-то прислал.\n\n' +
     'Выберите код, который видите на сайте:',
   signedIn: 'Готово, вы вошли — возвращайтесь на сайт.',
   newSignIn: (time) =>
-    `Новый вход в «Магазин электроники» в ${time} (по Ташкенту).\n\nЭто были не вы? Отправьте /logout, чтобы выйти на всех устройствах.`,
+    `Новый вход в «Zanko» в ${time} (по Ташкенту).\n\nЭто были не вы? Отправьте /logout, чтобы выйти на всех устройствах.`,
   wrongCode: 'Коды не совпали — вход отменён. Начните заново на сайте.',
   tooManyAttempts: 'Слишком много попыток. Попробуйте снова через минуту.',
   mismatch: 'Этот запрос на вход не ваш.',
@@ -198,9 +198,9 @@ const ru: BotCopy = {
 }
 
 const en: BotCopy = {
-  shop: 'Electronics Store',
+  shop: 'Zanko',
   welcome: (site) =>
-    'Hi! This is the Electronics Store bot.\n\n' +
+    'Hi! This is the Zanko bot.\n\n' +
     'To sign in to your account, tap "Sign in with Telegram" on the website — the bot opens right here and walks you through it.' +
     line(site),
   askContact: 'To sign in, share your phone number: tap "Share my phone number" below.',
@@ -211,11 +211,11 @@ const en: BotCopy = {
   badPhone: 'Sorry, sign-in only works with an Uzbek phone number (+998). You can still order on the website without signing in.',
   phoneReceived: 'Thanks, got your number.',
   confirmPrompt:
-    'Someone is signing in to Electronics Store with your Telegram. ' +
+    'Someone is signing in to Zanko with your Telegram. ' +
     'Only continue if YOU are signing in on the website right now. Never confirm a link someone sent you.\n\n' +
     'Tap the code you see on the website:',
   signedIn: "You're signed in — go back to the website.",
-  newSignIn: (time) => `New sign-in to Electronics Store at ${time} (Tashkent).\n\nNot you? Send /logout to sign out on all devices.`,
+  newSignIn: (time) => `New sign-in to Zanko at ${time} (Tashkent).\n\nNot you? Send /logout to sign out on all devices.`,
   wrongCode: "The codes didn't match — sign-in cancelled. Start again on the website.",
   tooManyAttempts: 'Too many attempts. Please try again in a minute.',
   mismatch: "This sign-in request isn't yours.",
@@ -223,7 +223,7 @@ const en: BotCopy = {
   signedOutAll: 'Signed out on all devices',
   noAccount: 'No account is linked to this Telegram',
   relinked:
-    'This Telegram account was disconnected from your Electronics Store account because your phone number was linked to another Telegram account. ' +
+    'This Telegram account was disconnected from your Zanko account because your phone number was linked to another Telegram account. ' +
     'If that was you, there is nothing to do.',
   phoneLinked: 'Phone number linked ✓ Go back to the shop to place your order — order status updates will arrive here.',
   openShopButton: '🛍 Open shop',

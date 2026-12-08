@@ -18,7 +18,8 @@ export default async function Footer({ locale, categories }: { locale: Locale; c
     <footer className="mt-24 border-t border-neutral-200 bg-neutral-950 text-neutral-400">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-3 lg:px-8">
         <div>
-          <p className="font-[family-name:var(--font-heading)] text-lg font-extrabold text-white">{tStore('name')}</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/zanko-white.png" alt={tStore('name')} width={140} height={18} className="h-[18px] w-auto" />
           <p className="mt-3 max-w-xs text-sm leading-relaxed">{t('about')}</p>
           <ul className="mt-4 space-y-1 text-sm">
             {shop.shopPhone ? (

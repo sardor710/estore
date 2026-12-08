@@ -39,8 +39,9 @@ export default function Navbar({ locale, categories, account = null }: { locale:
           {open ? <X size={20} /> : <Menu size={20} />}
         </button>
 
-        <Link href={path(locale)} aria-label={t('toHome')} className="font-[family-name:var(--font-heading)] text-lg font-extrabold tracking-tight text-neutral-900">
-          {tStore('name')}
+        <Link href={path(locale)} aria-label={t('toHome')} className="shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/zanko-black.png" alt={tStore('name')} width={140} height={18} className="h-4 w-auto sm:h-[18px]" />
         </Link>
 
         <div className="ml-auto flex items-center gap-2">

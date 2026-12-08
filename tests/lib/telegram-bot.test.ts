@@ -118,7 +118,7 @@ describe('handleUpdate: first sign-in', () => {
     expect(tg.sent().some((c) => c.body.reply_markup?.remove_keyboard === true)).toBe(true)
     expect(text).toContain('Only continue if YOU are signing in on the website right now')
     expect(text).toContain('Never confirm a link someone sent you')
-    expect(text).toContain('Electronics Store')
+    expect(text).toContain('Zanko')
     expect(text).not.toContain(login.checkCode)
     for (const t of tg.texts()) expect(t).not.toContain(login.checkCode)
     expect(buttons).toHaveLength(6)
@@ -456,7 +456,7 @@ describe('handleUpdate: language, welcome, robustness', () => {
     const login = await startLogin(NOW)
     await handleUpdate(textUpdate(`/start login_${login.token}`, ME, 'de'), { fetchImpl: tg.fetchImpl, now: NOW })
     await handleUpdate(contactUpdate({ phone: '+998901234567', user_id: ME }, ME, 'de'), { fetchImpl: tg.fetchImpl, now: NOW })
-    expect(promptOf(tg).text).toContain('Elektronika doʻkoni')
+    expect(promptOf(tg).text).toContain('Zanko')
   })
 
   it('plain /start and other text -> welcome with the shop link', async () => {
