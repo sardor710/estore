@@ -99,7 +99,7 @@ describe('POST /api/erp/sync', () => {
     erp.intercept = (m, p) => (m === 'POST' && p === '/api/resource/Item Group' ? new Response(JSON.stringify({ exc_type: 'NameError' }), { status: 417 }) : null)
     const body = await (await sync('Bearer synctok', '?full=1')).json()
     expect(body.reconcile).toMatchObject({ stockChanged: 1 })
-    expect(body.items).toMatchObject({ error: expect.any(String) })
+    expect(body.items).toMatchObject({ created: 0, failed: [{ sku: 'NEW1', error: expect.stringContaining('item group') }] })
     expect((await prisma.variant.findUniqueOrThrow({ where: { sku: 'A' } })).stock).toBe(4)
   })
 })

@@ -80,6 +80,7 @@ async function syncGroups(categoryIds: Set<number>): Promise<{ groups: Map<numbe
     try {
       await resolve(id)
     } catch (e) {
+      console.error(`[erp] item group for category ${id} failed:`, errMsg(e))
       errors.set(id, errMsg(e))
     }
   }
