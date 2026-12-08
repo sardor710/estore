@@ -41,14 +41,16 @@ export default function SkuTable({ rows, sort, dir, sortHrefs, lowStockThreshold
           <tbody>
             {rows.map(({ product: p, variant: v }) => (
               <tr key={v.id} className="hover:bg-neutral-50">
-                <td className={`${td} sm:pl-4`}>
+                <td className={`${td} !pr-1 sm:pl-4`}>
                   <span className="flex items-center gap-2">
-                    <Thumb src={v.image} size="size-10" />
+                    <span className="hidden sm:block">
+                      <Thumb src={v.image} size="size-10" />
+                    </span>
                     <Swatch hex={v.colorHex} />
-                    <span className="min-w-0 leading-tight">
+                    <span className="min-w-0 break-all leading-tight">
                       <span className="block font-mono text-xs font-semibold text-neutral-900">{v.sku}</span>
                       <span className="block text-xs text-neutral-600">{v.name}</span>
-                      <span className="block text-xs md:hidden">{p.title}</span>
+                      <span className="block break-normal text-xs md:hidden">{p.title}</span>
                     </span>
                   </span>
                 </td>
@@ -63,12 +65,12 @@ export default function SkuTable({ rows, sort, dir, sortHrefs, lowStockThreshold
                   ) : null}
                   <Placement brand={p.brand} path={p.categoryPath} extra={p.extraCategories} />
                 </td>
-                <td className={td}>
-                  <span className="grid grid-cols-[7.5rem_4.5rem] items-center gap-2">
+                <td className={`${td} !px-1`}>
+                  <span className="grid w-24 grid-cols-1 items-center gap-1 sm:w-auto sm:grid-cols-[7.5rem_4.5rem] sm:gap-2">
                     <VariantNumbers v={v} lowStockThreshold={lowStockThreshold} />
                   </span>
                 </td>
-                <td className={`${td} sm:pr-4`}>
+                <td className={`${td} !px-1 sm:!pr-4`}>
                   <SkuActions variant={v} onError={setError} onEdit={() => setQuick({ productId: p.id, title: p.title, images: p.images, variant: v })} />
                 </td>
               </tr>
