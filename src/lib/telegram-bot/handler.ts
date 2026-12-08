@@ -4,6 +4,7 @@
 //   /start login_<token>  -> bind the login to this Telegram user; known account -> confirm prompt,
 //                            otherwise ask for the phone with a request_contact reply keyboard
 //   contact message       -> must be the sender's own UZ number -> link account -> confirm prompt
+//                            (a new sign-up is first asked its name; the next text answers, for up to 24 h)
 //   pick:<loginId>:<code> -> the user taps the code shown on THEIR website screen (1 real + 5 decoys in 2 rows of
 //                            3; a wrong pick cancels and blocks this Telegram user's sign-ins for a minute)
 //                            -> website signs in + "New sign-in ... Not you?" alert
@@ -14,7 +15,7 @@
 // Only private chats are handled. The real check code never appears in message text, only as one of 6 buttons.
 
 import { prisma } from '@/lib/db'
-import { confirmLogin, findPendingLogin, linkTelegramContact, linkTelegramContactDirect, loginChoices, loginForTelegramUser } from '@/lib/account/login'
+import { cleanName, cleanUsername, confirmLogin, findPendingLogin, LOGIN_TTL_MS, linkTelegramContact, linkTelegramContactDirect, loginChoices, loginForTelegramUser } from '@/lib/account/login'
 import { isHttpsUrl, tgLaunchUrl } from '@/lib/tg/next'
 import { cleanLatLng } from '@/lib/geo'
 import { setAddressPin } from '@/lib/account/addresses'
@@ -37,7 +38,10 @@ type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 const tgId = (v: unknown): string | null => (typeof v === 'number' && Number.isSafeInteger(v) ? String(v) : null)
 
-type Ctx = { f: typeof fetch; now: Date; locale: BotLocale; copy: BotCopy; userId: string; chatId: string }
+type Ctx = { f: typeof fetch; now: Date; locale: BotLocale; copy: BotCopy; userId: string; chatId: string; username: string | null }
+
+/** How long after asking a typed message is still taken as the customer's name. */
+export const NAME_WINDOW_MS = 24 * 60 * 60_000
 
 /** Public site base (no trailing slash) from SITE_URL, or null when not configured. */
 function siteBase(): string | null {
@@ -67,14 +71,15 @@ function contextOf(from: unknown, chat: unknown, f: typeof fetch, now: Date): Ct
   const chatId = tgId(chat.id)
   if (!userId || !chatId) return null
   const locale = botLocale(from.language_code)
-  return { f, now, locale, copy: botCopy(locale), userId, chatId }
+  return { f, now, locale, copy: botCopy(locale), userId, chatId, username: cleanUsername(from.username) }
 }
 
 const isBotLocale = (v: unknown): v is BotLocale => v === 'uz' || v === 'ru' || v === 'en'
 
-/** Switches the context to the linked account's saved language, when it has one. */
+/** Switches the context to the linked account's saved language, and keeps its stored @username current. */
 async function withAccountLocale(ctx: Ctx): Promise<Ctx> {
-  const c = await prisma.customer.findUnique({ where: { telegramUserId: ctx.userId }, select: { accountLocale: true, accountCreatedAt: true } })
+  const c = await prisma.customer.findUnique({ where: { telegramUserId: ctx.userId }, select: { id: true, accountLocale: true, accountCreatedAt: true, telegramUsername: true } })
+  if (c?.accountCreatedAt && c.telegramUsername !== ctx.username) await prisma.customer.update({ where: { id: c.id }, data: { telegramUsername: ctx.username } })
   const l = c?.accountCreatedAt ? c.accountLocale : null
   return isBotLocale(l) && l !== ctx.locale ? { ...ctx, locale: l, copy: botCopy(l) } : ctx
 }
@@ -116,7 +121,42 @@ async function onMessage(msg: Obj, f: typeof fetch, now: Date) {
   if (command(text, 'language')) return say(ctx, ctx.copy.languagePrompt, languageMarkup())
   if (command(text, 'account')) return onAccount(ctx)
   if (command(text, 'help')) return say(ctx, ctx.copy.help, openShopMarkup(ctx))
+  if (!text.startsWith('/') && (await onNameAnswer(ctx, text))) return
   await say(ctx, ctx.copy.welcome(siteHome(ctx.locale)), openShopMarkup(ctx))
+}
+
+const isName = (s: string) => s.length >= 2 && s.length <= 100
+
+/** One button with the Telegram profile name, so a single tap answers. */
+function askName(ctx: Ctx, telegramName: string) {
+  const suggestion = cleanName(telegramName)
+  const markup: ReplyMarkup = isName(suggestion) && !suggestion.startsWith('/') ? { keyboard: [[{ text: suggestion }]], one_time_keyboard: true, resize_keyboard: true } : REMOVE_KEYBOARD
+  return say(ctx, ctx.copy.askName, markup)
+}
+
+/** Takes `text` as the name if this account was asked recently. False = it was not an answer. */
+async function onNameAnswer(ctx: Ctx, text: string): Promise<boolean> {
+  const c = await prisma.customer.findUnique({ where: { telegramUserId: ctx.userId }, select: { id: true, accountCreatedAt: true, nameAskedAt: true } })
+  if (!c?.accountCreatedAt || !c.nameAskedAt || ctx.now.getTime() - c.nameAskedAt.getTime() > NAME_WINDOW_MS) return false
+  // Length is judged before cleanName, which would silently cut a long text to 100.
+  if (!isName(text.replace(/\s+/g, ' ').trim()) || !isName(cleanName(text))) {
+    await say(ctx, ctx.copy.nameInvalid)
+    return true
+  }
+  const name = cleanName(text)
+  // Conditional: Telegram may deliver the same update twice.
+  const saved = await prisma.customer.updateMany({ where: { id: c.id, nameAskedAt: { not: null } }, data: { name, nameAskedAt: null } })
+  if (!saved.count) return true
+  await say(ctx, ctx.copy.nameSaved(name), REMOVE_KEYBOARD)
+  const loginId = await findPendingLogin(ctx.userId, ctx.now)
+  if (loginId !== null) await sendConfirmPrompt(ctx, loginId)
+  else if (await prisma.customerLogin.count({ where: { pendingTelegramUserId: ctx.userId, status: 'PENDING', createdAt: { gte: new Date(c.nameAskedAt.getTime() - LOGIN_TTL_MS) } } }))
+    await say(ctx, ctx.copy.requestExpired)
+  else {
+    const markup = openShopMarkup(ctx)
+    if (markup) await say(ctx, ctx.copy.shop, markup)
+  }
+  return true
 }
 
 /** Linked account of this Telegram user (account created), or null. */
@@ -211,6 +251,7 @@ async function onContact(ctx: Ctx, contact: Obj, from: Obj) {
   const name = [str(contact.first_name), str(contact.last_name)].filter(Boolean).join(' ') || str(from.first_name)
   const loginId = await findPendingLogin(ctx.userId, ctx.now)
   if (loginId === null) return onContactDirect(ctx, contact, name)
+  let isNew = false
   const r = await linkTelegramContact(
     {
       token: { id: loginId },
@@ -220,9 +261,11 @@ async function onContact(ctx: Ctx, contact: Obj, from: Obj) {
       phone: str(contact.phone_number),
       name,
       locale: ctx.locale,
+      username: ctx.username ?? undefined,
     },
     {
       now: ctx.now,
+      onNewAccount: () => void (isNew = true),
       onRelinked: async (oldChatId) => {
         await sendBotMessage(oldChatId, ctx.copy.relinked, undefined, ctx.f)
       },
@@ -233,11 +276,14 @@ async function onContact(ctx: Ctx, contact: Obj, from: Obj) {
   if (r === 'bad_phone') return say(ctx, ctx.copy.badPhone, REMOVE_KEYBOARD)
   if (r === 'expired') return say(ctx, ctx.copy.linkExpired(siteLogin(ctx.locale)), REMOVE_KEYBOARD)
   await say(ctx, ctx.copy.phoneReceived, REMOVE_KEYBOARD)
+  // The code buttons follow the name answer.
+  if (isNew) return askName(ctx, name)
   await sendConfirmPrompt(ctx, loginId)
 }
 
 /** No website sign-in pending: the Mini App's requestContact (or a plain share) links the phone directly. */
 async function onContactDirect(ctx: Ctx, contact: Obj, name: string) {
+  let isNew = false
   const r = await linkTelegramContactDirect(
     {
       telegramUserId: ctx.userId,
@@ -246,14 +292,16 @@ async function onContactDirect(ctx: Ctx, contact: Obj, name: string) {
       phone: typeof contact.phone_number === 'string' ? contact.phone_number : '',
       name,
       locale: ctx.locale,
+      username: ctx.username ?? undefined,
     },
-    { now: ctx.now, onRelinked: async (oldChatId) => void (await sendBotMessage(oldChatId, ctx.copy.relinked, undefined, ctx.f)) },
+    { now: ctx.now, onNewAccount: () => void (isNew = true), onRelinked: async (oldChatId) => void (await sendBotMessage(oldChatId, ctx.copy.relinked, undefined, ctx.f)) },
   )
   if (r === 'not_own_contact') return say(ctx, ctx.copy.notOwnContact, contactKeyboard(ctx.copy.shareButton))
   if (r === 'bad_phone') return say(ctx, ctx.copy.badPhone, REMOVE_KEYBOARD)
   await say(ctx, ctx.copy.phoneLinked, REMOVE_KEYBOARD)
   const markup = openShopMarkup(ctx)
   if (markup) await say(ctx, ctx.copy.shop, markup)
+  if (isNew) await askName(ctx, name)
 }
 
 /** Warning + "tap the code you see on the website" with 6 buttons in rows of 3. The real code is only a button label. */

@@ -21,6 +21,10 @@ export type BotCopy = {
   notOwnContact: string
   badPhone: string
   phoneReceived: string
+  /** New sign-up: the next text message is taken as the customer's name. */
+  askName: string
+  nameInvalid: string
+  nameSaved: (name: string) => string
   confirmPrompt: string
   signedIn: string
   /** Sign-in alert. No button on purpose: signing out everywhere is /logout (with a confirm step). */
@@ -82,6 +86,9 @@ const uz: BotCopy = {
   notOwnContact: 'Faqat oʻzingizning raqamingizni yuborish mumkin. Pastdagi «Raqamimni yuborish» tugmasini bosing.',
   badPhone: 'Kechirasiz, kirish faqat Oʻzbekiston raqami (+998) bilan ishlaydi. Buyurtmani saytda kirmasdan ham berishingiz mumkin.',
   phoneReceived: 'Rahmat, raqamingiz qabul qilindi.',
+  askName: 'Ismingiz nima? Yozib yuboring yoki pastdagi tugmani bosing.',
+  nameInvalid: 'Ism 2 tadan 100 tagacha belgidan iborat boʻlishi kerak. Iltimos, qaytadan yozing.',
+  nameSaved: (name) => `Rahmat, ${name}!`,
   confirmPrompt:
     'Kimdir sizning Telegramingiz orqali «Zanko» saytiga kirmoqda. ' +
     'Faqat hozir saytga OʻZINGIZ kirayotgan boʻlsangiz davom eting. Birov yuborgan havola orqali kirishni hech qachon tasdiqlamang.\n\n' +
@@ -146,6 +153,9 @@ const ru: BotCopy = {
   notOwnContact: 'Можно отправить только свой номер. Нажмите кнопку «Отправить мой номер» внизу.',
   badPhone: 'К сожалению, войти можно только с узбекским номером (+998). Заказ на сайте можно оформить и без входа.',
   phoneReceived: 'Спасибо, номер получен.',
+  askName: 'Как вас зовут? Напишите имя или нажмите кнопку внизу.',
+  nameInvalid: 'Имя должно быть от 2 до 100 символов. Напишите, пожалуйста, ещё раз.',
+  nameSaved: (name) => `Спасибо, ${name}!`,
   confirmPrompt:
     'Кто-то входит на сайт «Zanko» через ваш Telegram. ' +
     'Продолжайте, только если прямо сейчас на сайт входите ВЫ сами. Никогда не подтверждайте вход по ссылке, которую вам кто-то прислал.\n\n' +
@@ -210,6 +220,9 @@ const en: BotCopy = {
   notOwnContact: 'You can only share your own number. Tap "Share my phone number" below.',
   badPhone: 'Sorry, sign-in only works with an Uzbek phone number (+998). You can still order on the website without signing in.',
   phoneReceived: 'Thanks, got your number.',
+  askName: 'What is your name? Type it, or tap the button below.',
+  nameInvalid: 'A name needs 2 to 100 characters. Please type it again.',
+  nameSaved: (name) => `Thank you, ${name}!`,
   confirmPrompt:
     'Someone is signing in to Zanko with your Telegram. ' +
     'Only continue if YOU are signing in on the website right now. Never confirm a link someone sent you.\n\n' +

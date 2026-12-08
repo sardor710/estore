@@ -16,6 +16,7 @@ vi.mock('next/headers', () => ({
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
 
 const { handleUpdate } = await import('@/lib/telegram-bot/handler')
+const { botCopy } = await import('@/lib/telegram-bot/messages')
 const { POST: webhookPOST } = await import('@/app/api/telegram/webhook/route')
 const { connectBotWebhookAction } = await import('@/app/admin/actions')
 
@@ -82,6 +83,8 @@ async function signInUpToPrompt(tg: ReturnType<typeof fakeTelegram>, phone = '+9
   const login = await startLogin(NOW)
   await handleUpdate(textUpdate(`/start login_${login.token}`, user), { fetchImpl: tg.fetchImpl, now: NOW })
   await handleUpdate(contactUpdate({ phone, user_id: user }, user), { fetchImpl: tg.fetchImpl, now: NOW })
+  // A new sign-up is asked its name before the code buttons appear.
+  if (tg.texts().some((t) => t === botCopy('en').askName)) await handleUpdate(textUpdate('Ali', user), { fetchImpl: tg.fetchImpl, now: NOW })
   return { login, ...promptOf(tg) }
 }
 
@@ -456,6 +459,8 @@ describe('handleUpdate: language, welcome, robustness', () => {
     const login = await startLogin(NOW)
     await handleUpdate(textUpdate(`/start login_${login.token}`, ME, 'de'), { fetchImpl: tg.fetchImpl, now: NOW })
     await handleUpdate(contactUpdate({ phone: '+998901234567', user_id: ME }, ME, 'de'), { fetchImpl: tg.fetchImpl, now: NOW })
+    expect(tg.texts()).toContain(botCopy('uz').askName)
+    await handleUpdate(textUpdate('Ali', ME, 'de'), { fetchImpl: tg.fetchImpl, now: NOW })
     expect(promptOf(tg).text).toContain('Zanko')
   })
 
@@ -709,5 +714,121 @@ describe('connectBotWebhook: Mini App menu button + commands (T10)', () => {
     const r = await connectBotWebhook(tg.fetchImpl)
     expect(r.ok).toBe(true)
     expect((r as { warnings: string[] }).warnings[0]).toContain('nope')
+  })
+})
+
+describe('asking a new customer their name', () => {
+  const PHONE = '+998901234567'
+  const at = (min: number) => new Date(NOW.getTime() + min * 60_000)
+  const me = () => prisma.customer.findUniqueOrThrow({ where: { phone: PHONE } })
+  const send = (tg: ReturnType<typeof fakeTelegram>, update: unknown, now = NOW) => handleUpdate(update, { fetchImpl: tg.fetchImpl, now })
+  const hasCodeButtons = (tg: ReturnType<typeof fakeTelegram>) => tg.sent().some((c) => c.body.reply_markup?.inline_keyboard?.flat().some((b: any) => b.callback_data?.startsWith('pick:')))
+  const last = (tg: ReturnType<typeof fakeTelegram>) => tg.sent()[tg.sent().length - 1].body
+
+  /** Website sign-in up to the point where the name question is open. */
+  async function upToQuestion(tg: ReturnType<typeof fakeTelegram>, c: { first_name?: string } = {}) {
+    const login = await startLogin(NOW)
+    await send(tg, textUpdate(`/start login_${login.token}`))
+    await send(tg, contactUpdate({ phone: PHONE, user_id: ME, ...c }))
+    return login
+  }
+
+  it('asks after the phone, with the Telegram name on a button and no code buttons yet', async () => {
+    const tg = fakeTelegram()
+    await upToQuestion(tg)
+    expect(last(tg).text).toBe(botCopy('en').askName)
+    expect(last(tg).reply_markup.keyboard).toEqual([[{ text: 'Ali' }]])
+    expect(hasCodeButtons(tg)).toBe(false)
+  })
+
+  it('saves the typed name, then continues the sign-in to the end', async () => {
+    const tg = fakeTelegram()
+    const login = await upToQuestion(tg)
+    await send(tg, textUpdate('  Alisher   Karimov '))
+    expect(await me()).toMatchObject({ name: 'Alisher Karimov', nameAskedAt: null })
+    expect(tg.texts()).toContain(botCopy('en').nameSaved('Alisher Karimov'))
+    const { buttons } = promptOf(tg)
+    await send(tg, callbackUpdate(buttons.find((b) => b.text === login.checkCode)!.callback_data!))
+    expect(await collectLogin(login.token, login.browserSecret, NOW)).toHaveProperty('customerId')
+  })
+
+  it('does not ask an existing account, whose name stays', async () => {
+    const tg = fakeTelegram()
+    await upToQuestion(tg)
+    await send(tg, textUpdate('Alisher'))
+    const again = fakeTelegram()
+    await upToQuestion(again, { first_name: 'Someone' })
+    expect(again.texts()).not.toContain(botCopy('en').askName)
+    expect(hasCodeButtons(again)).toBe(true)
+    expect((await me()).name).toBe('Alisher')
+  })
+
+  it('Mini App share: shop button first, then the question; the answer is saved', async () => {
+    const tg = fakeTelegram()
+    await send(tg, contactUpdate({ phone: PHONE, user_id: ME }))
+    expect(tg.texts()[0]).toBe(botCopy('en').phoneLinked)
+    expect(last(tg).text).toBe(botCopy('en').askName)
+    await send(tg, textUpdate('Dilnoza'))
+    expect((await me()).name).toBe('Dilnoza')
+    expect(last(tg).reply_markup.inline_keyboard).toBeDefined()
+  })
+
+  it('commands stay commands and bad lengths are asked again', async () => {
+    const tg = fakeTelegram()
+    await upToQuestion(tg)
+    await send(tg, textUpdate('/help'))
+    expect(last(tg).text).toBe(botCopy('en').help)
+    for (const bad of ['A', 'x'.repeat(101)]) {
+      await send(tg, textUpdate(bad))
+      expect(last(tg).text).toBe(botCopy('en').nameInvalid)
+    }
+    expect((await me()).nameAskedAt).not.toBeNull()
+    expect((await me()).name).toBe('Ali')
+  })
+
+  it('ignores an answer after 24 hours and a repeated delivery', async () => {
+    const tg = fakeTelegram()
+    await upToQuestion(tg)
+    await send(tg, textUpdate('Late Name'), at(24 * 60 + 1))
+    expect((await me()).name).toBe('Ali')
+    await send(tg, textUpdate('Alisher'), at(5))
+    await send(tg, textUpdate('Second Text'), at(6))
+    expect((await me()).name).toBe('Alisher')
+  })
+
+  it('answering after the sign-in ran out says to start again', async () => {
+    const tg = fakeTelegram()
+    await upToQuestion(tg)
+    await send(tg, textUpdate('Alisher'), at(11))
+    expect((await me()).name).toBe('Alisher')
+    expect(last(tg).text).toBe(botCopy('en').requestExpired)
+  })
+
+  it('keeps the username current and never shows it or the chat id', async () => {
+    const tg = fakeTelegram()
+    const named = (u: any, username?: string) => {
+      const m = u.message ?? u.callback_query
+      m.from = { ...m.from, username }
+      return u
+    }
+    await send(tg, named(contactUpdate({ phone: PHONE, user_id: ME }), 'secret_handle'))
+    expect((await me()).telegramUsername).toBe('secret_handle')
+    await send(tg, named(textUpdate('/account'), 'renamed_handle'))
+    expect((await me()).telegramUsername).toBe('renamed_handle')
+    await send(tg, named(callbackUpdate('notify:off'), 'button_handle'))
+    expect((await me()).telegramUsername).toBe('button_handle')
+    await send(tg, textUpdate('/account'))
+    expect((await me()).telegramUsername).toBeNull()
+    const shown = JSON.stringify(tg.sent().map((c) => ({ ...c.body, chat_id: undefined })))
+    expect(shown).not.toMatch(/_handle/)
+    expect(shown).not.toContain(String(ME))
+  })
+
+  it('has the question in all three languages', () => {
+    for (const l of ['uz', 'ru', 'en'] as const) {
+      expect(botCopy(l).askName.length).toBeGreaterThan(5)
+      expect(botCopy(l).nameInvalid.length).toBeGreaterThan(5)
+      expect(botCopy(l).nameSaved('Ali')).toContain('Ali')
+    }
   })
 })
