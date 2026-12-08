@@ -1,0 +1,53 @@
+<div class="qi-body">
+  <div class="qi-top">
+    <h2>Quick Import</h2>
+    <a href="/app/purchase-invoice">All purchases</a>
+  </div>
+  <div id="qi-msg" role="status"></div>
+
+  <section class="qi-card">
+    <div class="qi-row">
+      <label>Supplier
+        <select id="qi-supplier"></select>
+      </label>
+      <button type="button" class="qi-btn" id="qi-new-supplier">+ New supplier</button>
+      <label>Currency
+        <select id="qi-currency"><option>UZS</option><option>USD</option></select>
+      </label>
+      <label id="qi-rate-box" hidden>1 USD = UZS
+        <input id="qi-rate" inputmode="decimal">
+      </label>
+    </div>
+    <div id="qi-note"></div>
+  </section>
+
+  <section class="qi-card">
+    <div class="qi-row">
+      <div class="qi-search">
+        <input id="qi-search" placeholder="Search product by name or SKU" autocomplete="off">
+        <div id="qi-results"></div>
+      </div>
+      <label class="qi-btn">Upload Excel<input type="file" id="qi-file" accept=".xlsx,.xls,.csv" hidden></label>
+      <a class="qi-btn" href="/files/quick-import-sample.xlsx" download>Sample file</a>
+    </div>
+    <div class="qi-scroll">
+      <table>
+        <thead><tr><th></th><th>Product</th><th>Qty</th><th>Import price</th><th>Total</th><th></th></tr></thead>
+        <tbody id="qi-lines"></tbody>
+      </table>
+    </div>
+    <div class="qi-row qi-bottom">
+      <fieldset class="qi-mode">
+        <label><input type="radio" name="qi-mode" value="prepaid"><span>Prepaid</span></label>
+        <label><input type="radio" name="qi-mode" value="debt"><span>Debt</span></label>
+      </fieldset>
+      <strong id="qi-total"></strong>
+      <button type="button" class="qi-btn qi-save" id="qi-save">Save</button>
+    </div>
+  </section>
+
+  <section class="qi-card">
+    <h4>Unpaid (you owe suppliers)</h4>
+    <div class="qi-scroll"><table><tbody id="qi-debts"></tbody></table></div>
+  </section>
+</div>
