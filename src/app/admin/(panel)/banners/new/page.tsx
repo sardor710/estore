@@ -9,7 +9,7 @@ export default async function NewBannerPage() {
   await requirePermission('banners')
   return (
     <>
-      <BackLink href="/admin/banners">Banners</BackLink>
+      <BackLink href="/admin/homepage">Homepage</BackLink>
       <PageHeader title="New banner" />
       <BannerEditor initial={null} />
     </>

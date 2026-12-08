@@ -21,6 +21,9 @@
     "more": "More"
   },
   "home": {
+    "topProducts": "Top products",
+    "carouselPrev": "Previous products",
+    "carouselNext": "Next products",
     "categoriesTitle": "Shop by category",
     "newArrivals": "New arrivals",
     "onSale": "On sale",

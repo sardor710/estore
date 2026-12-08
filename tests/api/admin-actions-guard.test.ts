@@ -24,6 +24,8 @@ const { saveBrandAction, deleteBrandAction } = await import('@/app/admin/actions
 const { updateCustomerAction } = await import('@/app/admin/actions/clients')
 const { saveBannerAction, deleteBannerAction, reorderBannersAction, toggleBannerAction } = await import('@/app/admin/actions/banners')
 const { hashPassword } = await import('@/lib/password')
+const { saveHomepageAction } = await import('@/app/admin/actions/homepage')
+const { DEFAULT_HOMEPAGE } = await import('@/lib/homepage-shared')
 
 const saved = { ...process.env }
 beforeEach(() => {
@@ -53,6 +55,11 @@ describe('server actions enforce permissions server-side', () => {
     await expect(publishAction(1, true)).rejects.toMatchObject(REDIRECT)
     await expect(createUserAction({ email: 'a@b.uz', name: 'A', role: 'ADMIN', password: 'long password 1' })).rejects.toMatchObject(REDIRECT)
     expect(await prisma.adminUser.count()).toBe(0)
+  })
+  it('homepage: blog editor is refused and nothing is saved', async () => {
+    await signIn('BLOG_EDITOR')
+    await expect(saveHomepageAction(DEFAULT_HOMEPAGE)).rejects.toMatchObject(FORBIDDEN)
+    expect(await prisma.setting.count({ where: { key: 'homepage' } })).toBe(0)
   })
   it('disabled account -> treated as signed out', async () => {
     await signIn('ADMIN', { active: false })

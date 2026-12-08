@@ -58,7 +58,7 @@ const GROUPS: Group[] = [
   {
     label: 'Content',
     items: [
-      { href: '/admin/banners', label: 'Banners', icon: GalleryHorizontal },
+      { href: '/admin/homepage', label: 'Homepage', icon: GalleryHorizontal },
       { href: '/admin/blog', label: 'Blog', icon: Newspaper },
       { href: '/admin/translations', label: 'Translations', icon: Languages },
     ],

@@ -139,7 +139,7 @@ export default function BannerEditor({ initial }: { initial: BannerInput | null 
       if (!r.ok) return setErrors(r.errors)
       setErrors({})
       setDirty(false)
-      router.push('/admin/banners')
+      router.push('/admin/homepage')
       router.refresh()
     })
   }
@@ -150,7 +150,7 @@ export default function BannerEditor({ initial }: { initial: BannerInput | null 
       const r = await deleteBannerAction(data.id!)
       if (!r.ok) return setErrors({ form: r.error })
       setDirty(false)
-      router.push('/admin/banners')
+      router.push('/admin/homepage')
       router.refresh()
     })
   }
@@ -309,7 +309,7 @@ export default function BannerEditor({ initial }: { initial: BannerInput | null 
               <Trash2 size={14} aria-hidden /> Delete
             </button>
           ) : null}
-          <button type="button" className={btnGhost} onClick={() => router.push('/admin/banners')} disabled={pending}>
+          <button type="button" className={btnGhost} onClick={() => router.push('/admin/homepage')} disabled={pending}>
             Cancel
           </button>
           <button type="submit" className={btn} disabled={pending}>

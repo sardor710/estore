@@ -21,6 +21,9 @@
     "more": "Ещё"
   },
   "home": {
+    "topProducts": "Хиты продаж",
+    "carouselPrev": "Предыдущие товары",
+    "carouselNext": "Следующие товары",
     "categoriesTitle": "Покупайте по категориям",
     "newArrivals": "Новинки",
     "onSale": "Со скидкой",

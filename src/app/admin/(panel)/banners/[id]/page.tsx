@@ -19,7 +19,7 @@ export default async function EditBannerPage({ params }: { params: Promise<{ id:
   const [label, tone] = STATE[state]
   return (
     <>
-      <BackLink href="/admin/banners">Banners</BackLink>
+      <BackLink href="/admin/homepage">Homepage</BackLink>
       <PageHeader
         title={
           <span className="flex items-center gap-3">

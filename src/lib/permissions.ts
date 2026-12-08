@@ -58,6 +58,7 @@ const SECTION: Record<string, Permission> = {
   activity: 'activity',
   settings: 'settings.business',
   banners: 'banners',
+  homepage: 'banners',
 }
 
 /** Permission required for an admin page path; null outside the guarded sections (e.g. /admin/login). */

@@ -48,6 +48,7 @@ describe('permissionForPath()', () => {
     ['/admin/activity', 'activity'],
     ['/admin/settings', 'settings.business'],
     ['/admin/banners', 'banners'],
+    ['/admin/homepage', 'banners'],
     ['/admin/banners/3', 'banners'],
     ['/admin/banners/new', 'banners'],
   ])('%s -> %s', (path, perm) => {

@@ -21,6 +21,9 @@
     "more": "Yana"
   },
   "home": {
+    "topProducts": "Ommabop mahsulotlar",
+    "carouselPrev": "Oldingi mahsulotlar",
+    "carouselNext": "Keyingi mahsulotlar",
     "categoriesTitle": "Kategoriyalar boʻyicha xarid qiling",
     "newArrivals": "Yangi mahsulotlar",
     "onSale": "Chegirmada",
