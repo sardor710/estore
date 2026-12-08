@@ -139,7 +139,10 @@ export async function ensureErpItems(opts: { variantIds?: number[]; all?: boolea
     orderBy: [{ productId: 'asc' }, { sortOrder: 'asc' }, { id: 'asc' }],
   })
   const result: EnsureResult = { created: 0, updated: 0, failed: [] }
-  if (variants.length === 0) return result
+  if (variants.length === 0) {
+    if (!opts.variantIds) await rememberItemErrors([])
+    return result
+  }
 
   const { groups, errors: groupErrors } = await syncGroups(new Set(variants.map((v) => v.product.categoryId)))
   const ours = new Set<string>([ERP.itemGroupRoot, ...groups.values()])

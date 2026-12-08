@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/db'
 import { erpFlagOn } from '@/lib/erp/outbox'
 import { sanitizeHtml } from '@/lib/sanitize'
-import type { Prisma } from '@/generated/prisma/client'
+import { Prisma } from '@/generated/prisma/client'
 import { logActivity } from './activity'
 import { autoFillProductSeo } from './seo'
 import { loadPromotionInput, savePromotion, type PromotionInput } from './promotions'
@@ -90,6 +90,12 @@ export async function baselineOf(id: number): Promise<EditBaseline> {
 
 class Stale extends Error {}
 
+/** SKUs of other products that equal one of these ignoring letter case: ERPNext may treat them as one item code. */
+function skuClashes(skus: string[], productId: number) {
+  const wanted = Prisma.join(skus.map((s) => s.toLowerCase()))
+  return prisma.$queryRaw<{ sku: string }[]>`SELECT "sku" FROM "Variant" WHERE lower("sku") IN (${wanted}) AND "productId" != ${productId}`
+}
+
 function validBaseline(b: unknown): b is EditBaseline {
   return Boolean(b) && typeof (b as EditBaseline).updatedAt === 'string' && Boolean((b as EditBaseline).stock) && typeof (b as EditBaseline).stock === 'object'
 }
@@ -164,10 +170,7 @@ export async function updateProduct(id: number, rawInput: ProductInput, baseline
     if (v.id !== undefined && !existing.variants.some((e) => e.id === v.id)) vErrors.push(`${n}: unknown variant id.`)
   })
   if (vErrors.length === 0 && variants.length) {
-    const clash = await prisma.variant.findMany({
-      where: { sku: { in: variants.map((v) => v.sku.trim()) }, NOT: { productId: id } },
-      select: { sku: true },
-    })
+    const clash = await skuClashes(variants.map((v) => v.sku.trim()), id)
     if (clash.length) vErrors.push(`SKU already used by another product: ${clash.map((c) => c.sku).join(', ')}.`)
   }
   // Removing a variant that an open order still references would break confirm/cancel stock handling.
@@ -530,8 +533,7 @@ export async function createProduct(input: CreateProductInput, actor: Staff): Pr
   if (!isInt(input.categoryId) || !(await prisma.category.findUnique({ where: { id: input.categoryId }, select: { id: true } }))) errors.categoryId = 'Choose a category.'
   if (input.brandId !== null && (!isInt(input.brandId) || !(await prisma.brand.findUnique({ where: { id: input.brandId }, select: { id: true } })))) errors.brandId = 'Choose an existing brand (or none).'
   if (!sku) errors.sku = 'SKU is required.'
-  // Case-insensitive on purpose: ERPNext treats AB-1 and ab-1 as the same item.
-  else if ((await prisma.$queryRaw<unknown[]>`SELECT 1 FROM "Variant" WHERE lower("sku") = lower(${sku}) LIMIT 1`).length) errors.sku = 'This SKU is already used.'
+  else if ((await skuClashes([sku], 0)).length) errors.sku = 'This SKU is already used.'
   if (Object.keys(errors).length) return { ok: false, errors }
 
   const slug = await firstFree(slugify(name) || 'product', async (s) => Boolean(await prisma.product.findUnique({ where: { slug: s }, select: { id: true } })))

@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { prisma } from '@/lib/db'
-import { createProduct, deleteVariant, duplicateProduct, publishProduct, updateVariantQuick } from '@/lib/admin/products'
+import { createProduct, deleteVariant, duplicateProduct, publishProduct, updateProduct, updateVariantQuick } from '@/lib/admin/products'
+import { rowToInput } from '@/lib/admin/product-view'
 import { parseListParams, listParamsToQuery, queryProducts, querySkus } from '@/lib/admin/product-list'
 import { getErpStatus } from '@/lib/erp/status'
 import { ensureErpItems } from '@/lib/erp/items'
@@ -77,6 +78,33 @@ describe('ERP visibility and SKU codes', () => {
     erp.intercept = null
     await ensureErpItems({})
     expect((await getErpStatus()).itemErrors).toBeNull()
+  })
+})
+
+describe('review follow-ups', () => {
+  it('clears the ERP refusal note when nothing is left to send', async () => {
+    await prisma.setting.create({ data: { key: 'erp.itemErrors', value: JSON.stringify({ count: 1, examples: [] }) } })
+    installFakeErp()
+    await ensureErpItems({})
+    expect((await getErpStatus()).itemErrors).toBeNull()
+  })
+
+  it('the full editor refuses a SKU another product has in other letter case', async () => {
+    const c = await category()
+    await product('a', c.id, [{ sku: 'AB-1' }])
+    const b = await product('b', c.id, [{ sku: 'ZZ-9' }], 'DRAFT')
+    const input = rowToInput(await prisma.product.findUniqueOrThrow({ where: { id: b.id }, include: { variants: true, extraCategories: true } }))
+    input.variants[0].sku = 'ab-1'
+    const row = await prisma.product.findUniqueOrThrow({ where: { id: b.id }, include: { variants: true } })
+    const r = await updateProduct(b.id, input, { updatedAt: row.updatedAt.toISOString(), stock: Object.fromEntries(row.variants.map((v) => [v.id, v.stock])) })
+    expect(JSON.stringify(r)).toContain('used by another product')
+  })
+
+  it('deletes a SKU that only appears in finished orders', async () => {
+    const c = await category()
+    const [a] = (await product('p', c.id, [{ sku: 'A' }, { sku: 'B' }])).variants
+    await prisma.order.create({ data: { number: 2, name: 'n', phone: '+998', region: 'r', address: 'a', locale: 'uz', totalUzs: 100, status: 'DELIVERED', lines: { create: [{ variantId: a.id, sku: 'A', productTitle: 'p', variantName: 'A', priceUzs: 100, qty: 1 }] } } })
+    expect(await deleteVariant(a.id, staff)).toEqual({ ok: true })
   })
 })
 
