@@ -7,6 +7,8 @@ export type ErpStatus = {
   lastResult: { stockChanged: number; priceChanged: number; missingInErp: string[]; missingPrice: string[]; skus: number } | null
   pending: number
   unlinked: number
+  /** SKUs the last export run could not send to ERP. */
+  itemErrors: { count: number; examples: { sku: string; error: string }[] } | null
   failed: { id: number; ref: string; kind: string; orderId: number; lastError: string | null; attempts: number }[]
 }
 
@@ -29,5 +31,12 @@ export async function getErpStatus(): Promise<ErpStatus> {
   } catch {
     lastResult = null
   }
-  return { enabled: erpEnabled(), lastReconcileAt: last?.value ?? null, lastResult, pending, unlinked, failed }
+  const errors = await prisma.setting.findUnique({ where: { key: 'erp.itemErrors' } })
+  let itemErrors: ErpStatus['itemErrors'] = null
+  try {
+    itemErrors = errors ? JSON.parse(errors.value) : null
+  } catch {
+    itemErrors = null
+  }
+  return { enabled: erpEnabled(), lastReconcileAt: last?.value ?? null, lastResult, pending, unlinked, itemErrors, failed }
 }

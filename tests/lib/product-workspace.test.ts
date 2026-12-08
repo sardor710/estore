@@ -58,6 +58,28 @@ describe('adding a product by hand', () => {
   })
 })
 
+describe('ERP visibility and SKU codes', () => {
+  it('refuses a hand-typed SKU that differs only in letter case (ERP treats them as one item)', async () => {
+    const c = await category()
+    await product('p', c.id, [{ sku: 'AB-1' }])
+    const r = await createProduct({ title: { en: 'Other' }, brandId: null, categoryId: c.id, sku: 'ab-1' }, staff)
+    expect(r).toMatchObject({ ok: false, errors: { sku: expect.any(String) } })
+  })
+
+  it('shows why SKUs are not reaching ERP, and clears it once they do', async () => {
+    const erp = installFakeErp()
+    erp.add('Item Group', { name: 'Zanko', item_group_name: 'Zanko', parent_item_group: 'All', is_group: 1 })
+    const c = await category('fresh')
+    await product('p', c.id, [{ sku: 'W1' }, { sku: 'W2' }])
+    erp.intercept = (m, path) => (m === 'POST' && path === '/api/resource/Item Group' ? new Response(JSON.stringify({ exc_type: 'NameError' }), { status: 417 }) : null)
+    await ensureErpItems({})
+    expect((await getErpStatus()).itemErrors).toMatchObject({ count: 2, examples: [{ sku: 'W1', error: expect.stringContaining('item group') }, { sku: 'W2' }] })
+    erp.intercept = null
+    await ensureErpItems({})
+    expect((await getErpStatus()).itemErrors).toBeNull()
+  })
+})
+
 describe('SKU quick edit and delete', () => {
   it('saves the fields; ERP-linked price and stock are refused, old price is not', async () => {
     const c = await category()

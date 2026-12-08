@@ -530,7 +530,8 @@ export async function createProduct(input: CreateProductInput, actor: Staff): Pr
   if (!isInt(input.categoryId) || !(await prisma.category.findUnique({ where: { id: input.categoryId }, select: { id: true } }))) errors.categoryId = 'Choose a category.'
   if (input.brandId !== null && (!isInt(input.brandId) || !(await prisma.brand.findUnique({ where: { id: input.brandId }, select: { id: true } })))) errors.brandId = 'Choose an existing brand (or none).'
   if (!sku) errors.sku = 'SKU is required.'
-  else if (await prisma.variant.findUnique({ where: { sku }, select: { id: true } })) errors.sku = 'This SKU is already used.'
+  // Case-insensitive on purpose: ERPNext treats AB-1 and ab-1 as the same item.
+  else if ((await prisma.$queryRaw<unknown[]>`SELECT 1 FROM "Variant" WHERE lower("sku") = lower(${sku}) LIMIT 1`).length) errors.sku = 'This SKU is already used.'
   if (Object.keys(errors).length) return { ok: false, errors }
 
   const slug = await firstFree(slugify(name) || 'product', async (s) => Boolean(await prisma.product.findUnique({ where: { slug: s }, select: { id: true } })))

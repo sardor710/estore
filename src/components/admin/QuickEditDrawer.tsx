@@ -12,7 +12,7 @@ import { btn, btnGhost, input, Label, Notice } from './ui'
 export type QuickTarget = { productId: number; title: string; images: string[]; variant: ProductRowVariant }
 
 const ERRORS: Record<string, string> = {
-  STALE: 'Price or stock changed while this panel was open (for example an order). Close it and try again.',
+  STALE: 'Price or stock changed while this panel was open (for example an order). Close it and open it again to see the current values.',
   ERP_MANAGED: 'Price and stock of this SKU are managed in ERP.',
 }
 const digits = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s.trim()) : NaN)
@@ -44,7 +44,11 @@ export default function QuickEditDrawer({ target, onClose }: { target: QuickTarg
       if (Object.values(patch).some((x) => typeof x === 'number' && Number.isNaN(x))) return setError('Prices and stock must be whole numbers.')
       try {
         const r = await updateVariantQuickAction(v.id, patch, { priceUzs: v.priceUzs, stock: v.stock })
-        if (!r.ok) return setError(ERRORS[r.error] ?? r.error)
+        if (!r.ok) {
+          // The list behind must show the new values, or reopening sends the old ones again.
+          if (r.error === 'STALE') router.refresh()
+          return setError(ERRORS[r.error] ?? r.error)
+        }
         router.refresh()
         onClose()
       } catch {

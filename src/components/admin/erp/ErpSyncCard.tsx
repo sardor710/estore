@@ -14,8 +14,8 @@ function ago(iso: string | null, now: Date): string {
 /** Dashboard card: is the ERPNext sync healthy, and which order pushes need a human. */
 export default function ErpSyncCard({ s, now }: { s: ErpStatus; now: Date }) {
   const stale = !s.lastReconcileAt || now.getTime() - new Date(s.lastReconcileAt).getTime() > 15 * 60_000
-  const tone = s.failed.length || stale ? 'red' : s.pending ? 'blue' : 'green'
-  const label = s.failed.length ? `${s.failed.length} failed` : stale ? 'not syncing' : s.pending ? `${s.pending} waiting` : 'in sync'
+  const tone = s.failed.length || stale ? 'red' : s.itemErrors ? 'amber' : s.pending ? 'blue' : 'green'
+  const label = s.failed.length ? `${s.failed.length} failed` : stale ? 'not syncing' : s.itemErrors ? `${s.itemErrors.count} SKUs refused` : s.pending ? `${s.pending} waiting` : 'in sync'
   const r = s.lastResult
   return (
     <section className={`${card} mb-4 p-4`} aria-labelledby="erp-sync-h">
@@ -38,6 +38,18 @@ export default function ErpSyncCard({ s, now }: { s: ErpStatus; now: Date }) {
           {r.missingPrice.length ? `No price in ERP for: ${r.missingPrice.slice(0, 10).join(', ')}${r.missingPrice.length > 10 ? '…' : ''}. ` : ''}
           {r.missingInErp.length ? `Missing in ERP: ${r.missingInErp.slice(0, 10).join(', ')}${r.missingInErp.length > 10 ? '…' : ''}.` : ''}
         </p>
+      ) : null}
+      {s.itemErrors ? (
+        <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <p className="font-semibold">
+            {s.itemErrors.count} SKU{s.itemErrors.count === 1 ? '' : 's'} could not be sent to ERP (retried every minute):
+          </p>
+          {s.itemErrors.examples.map((x) => (
+            <p key={x.sku} className="break-words">
+              {x.sku}: {x.error}
+            </p>
+          ))}
+        </div>
       ) : null}
       {s.failed.length ? (
         <ul className="mt-3 space-y-2">

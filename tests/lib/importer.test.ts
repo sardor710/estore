@@ -429,6 +429,19 @@ describe('importAnkerProduct', () => {
     expect(after.length).toBe(sections.length)
   })
 
+  it('refresh keeps a section formatted only in ru or uz', async () => {
+    type S = { heading: Record<string, string>; body: Record<string, string> }
+    const r = await importAnkerProduct(URL_A120F, { fetchHtml: fetchFixture })
+    const prod = await prisma.product.findUniqueOrThrow({ where: { id: r.productId } })
+    const sections = prod.sections as unknown as S[]
+    sections.push({ heading: { ru: 'Своё' }, body: { ru: '<p>мой текст</p>' } })
+    await prisma.product.update({ where: { id: prod.id }, data: { sections } })
+    await refreshAnkerProduct(prod.id, { fetchHtml: fetchFixture })
+    const after = (await prisma.product.findUniqueOrThrow({ where: { id: prod.id } })).sections as unknown as S[]
+    expect(after.filter((s) => s.body.ru === '<p>мой текст</p>')).toHaveLength(1)
+    expect(after.length).toBe(sections.length)
+  })
+
   it('refresh adds a variant that appeared upstream with price 0', async () => {
     const r = await importAnkerProduct(URL_A120F, { fetchHtml: fetchFixture })
     await prisma.variant.deleteMany({ where: { sku: 'B120FJ41' } })

@@ -114,6 +114,17 @@ async function bookOpeningStock(variantId: number, sku: string, qty: number): Pr
 
 export type EnsureResult = { created: number; updated: number; failed: { sku: string; error: string }[] }
 
+/** Kept for the dashboard: otherwise a SKU that ERP keeps refusing is only visible in the server log. */
+async function rememberItemErrors(failed: { sku: string; error: string }[]) {
+  const key = 'erp.itemErrors'
+  if (!failed.length) {
+    await prisma.setting.deleteMany({ where: { key } })
+    return
+  }
+  const value = JSON.stringify({ count: failed.length, examples: failed.slice(0, 5) })
+  await prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } })
+}
+
 /**
  * Default: only variants not linked yet. `all`: every variant (full re-run). `variantIds`: just these.
  * `openingStock` (default true): when a variant with site stock gets linked and ERP holds none of it,
@@ -218,5 +229,6 @@ export async function ensureErpItems(opts: { variantIds?: number[]; all?: boolea
       result.failed.push({ sku: v.sku, error: e instanceof ErpError ? e.message : errMsg(e) })
     }
   }
+  if (!opts.variantIds) await rememberItemErrors(result.failed)
   return result
 }

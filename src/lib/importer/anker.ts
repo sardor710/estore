@@ -283,7 +283,7 @@ function mergeItems<T extends AnyObj>(fresh: T[], old: unknown, keyOf: (i: AnyOb
 /** Kept as-is on refresh: imported overview items (by sourceKey, whatever the admin made of them) and every banner. */
 const isImported = (s: AnyObj) => (typeof s.sourceKey === 'string' && s.sourceKey !== '') || s.layout === 'banner'
 const enOf = (field: string) => (i: AnyObj) => (isRec(i[field]) ? (i[field] as { en?: string }).en : undefined)
-const isFormatted = (s: AnyObj) => isHtml(enOf('body')(s) ?? '')
+const isFormatted = (s: AnyObj) => isRec(s.body) && Object.values(s.body).some((v) => typeof v === 'string' && isHtml(v))
 
 /** Text sections from the source page; a body the admin formatted wins, and formatted sections are never dropped. */
 function mergeTextSections(fresh: AnyObj[], old: AnyObj[]): AnyObj[] {
