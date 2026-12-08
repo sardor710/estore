@@ -17,6 +17,8 @@ model Category {
   sortOrder Int        @default(0)
   name      Json
   products  Product[]
+  /// Products that list this category as an extra one (their main category is Product.categoryId).
+  extraProducts ProductCategory[]
 }
 
 model Product {
@@ -49,6 +51,20 @@ model Product {
   updatedAt        DateTime   @updatedAt
   variants         Variant[]
   favorites        Favorite[]
+  extraCategories  ProductCategory[]
+  /// Added by hand and never published yet: its SKUs are not sent to ERPNext until it is.
+  erpHold          Boolean    @default(false)
+}
+
+/// Extra categories: the product also appears in their listings. Never affects price, breadcrumb or ERP group.
+model ProductCategory {
+  productId  Int
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  categoryId Int
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([productId, categoryId])
+  @@index([categoryId])
 }
 
 model Variant {

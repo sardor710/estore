@@ -27,6 +27,7 @@ beforeEach(async () => {
   await prisma.orderLine.deleteMany()
   await prisma.order.deleteMany()
   await prisma.variant.deleteMany()
+  await prisma.productCategory.deleteMany()
   await prisma.product.deleteMany()
   await prisma.category.deleteMany()
   await prisma.brand.deleteMany()
