@@ -111,7 +111,7 @@ export async function findPendingLogin(telegramUserId: string, now: Date = new D
   return row?.id ?? null
 }
 
-const cleanName = (s: string) =>
+export const cleanName = (s: string) =>
   (typeof s === 'string' ? s : '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -119,8 +119,16 @@ const cleanName = (s: string) =>
     .slice(0, 100)
 const toLocale = (v: unknown): Locale | null => ((locales as readonly string[]).includes(v as string) ? (v as Locale) : null)
 
-type ContactInput = { telegramUserId: string; chatId: string; contactUserId: string; phone: string; name: string; locale?: Locale }
-type LinkOpts = { onRelinked?: (oldChatId: string) => void | Promise<void>; now?: Date }
+type ContactInput = { telegramUserId: string; chatId: string; contactUserId: string; phone: string; name: string; locale?: Locale; username?: string }
+type LinkOpts = {
+  onRelinked?: (oldChatId: string) => void | Promise<void>
+  /** The share created an account (or moved the number to another Telegram user): the bot asks the name. */
+  onNewAccount?: () => void
+  now?: Date
+}
+
+/** A Telegram @username without the "@", or null when absent or implausible. */
+export const cleanUsername = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0-9_]{3,32}$/.test(v) ? v : null)
 
 /** Own contact + strict UZ number check shared by both link paths. */
 function checkContact(i: ContactInput, tg: string): { phone: string } | 'not_own_contact' | 'bad_phone' {
@@ -137,14 +145,14 @@ function checkContact(i: ContactInput, tg: string): { phone: string } | 'not_own
  */
 async function linkPhoneTx(
   tx: Prisma.TransactionClient,
-  a: { tg: string; chatId: string; phone: string; name: string; locale: Locale | null },
+  a: { tg: string; chatId: string; phone: string; name: string; locale: Locale | null; username: string | null },
   now: Date,
-): Promise<{ customerId: number; oldChatId: string | null }> {
+): Promise<{ customerId: number; oldChatId: string | null; isNew: boolean }> {
   // This Telegram user previously linked to a different phone: release it (telegramUserId is unique). It is no
   // longer an account either (nobody can sign in to it), so the admin badge / account state stay honest.
   await tx.customer.updateMany({
     where: { telegramUserId: a.tg, phone: { not: a.phone } },
-    data: { telegramUserId: null, telegramChatId: null, accountCreatedAt: null, lastLoginAt: null, lastSeenAt: null, sessionVersion: { increment: 1 } },
+    data: { telegramUserId: null, telegramChatId: null, telegramUsername: null, nameAskedAt: null, accountCreatedAt: null, lastLoginAt: null, lastSeenAt: null, sessionVersion: { increment: 1 } },
   })
   const existing = await tx.customer.findUnique({ where: { phone: a.phone } })
   if (existing) {
@@ -154,13 +162,15 @@ async function linkPhoneTx(
       data: {
         telegramUserId: a.tg,
         telegramChatId: a.chatId,
+        telegramUsername: a.username,
+        ...(!existing.accountCreatedAt || relinked ? { nameAskedAt: now } : {}),
         accountLocale: a.locale ?? existing.accountLocale,
         accountCreatedAt: existing.accountCreatedAt ?? now,
         // another Telegram user takes the number over: old sessions end and the previous holder's times go
         ...(relinked ? { sessionVersion: { increment: 1 }, lastLoginAt: null, lastSeenAt: null } : {}),
       },
     })
-    return { customerId: existing.id, oldChatId: relinked ? existing.telegramChatId : null }
+    return { customerId: existing.id, oldChatId: relinked ? existing.telegramChatId : null, isNew: !existing.accountCreatedAt || relinked }
   }
   const c = await tx.customer.create({
     data: {
@@ -170,12 +180,14 @@ async function linkPhoneTx(
       tags: [],
       telegramUserId: a.tg,
       telegramChatId: a.chatId,
+      telegramUsername: a.username,
+      nameAskedAt: now,
       accountLocale: a.locale,
       accountCreatedAt: now,
     },
     select: { id: true },
   })
-  return { customerId: c.id, oldChatId: null }
+  return { customerId: c.id, oldChatId: null, isNew: true }
 }
 
 async function notifyRelinked(oldChatId: string | null, opts: LinkOpts): Promise<void> {
@@ -206,7 +218,7 @@ export async function linkTelegramContact(
   if (typeof checked === 'string') return checked
 
   const result = await prisma.$transaction(async (tx) => {
-    const r = await linkPhoneTx(tx, { tg, chatId: String(i.chatId ?? ''), phone: checked.phone, name: i.name, locale: toLocale(i.locale) }, now)
+    const r = await linkPhoneTx(tx, { tg, chatId: String(i.chatId ?? ''), phone: checked.phone, name: i.name, locale: toLocale(i.locale), username: cleanUsername(i.username) }, now)
     const attached = await tx.customerLogin.updateMany({
       where: { id: row.id, status: 'PENDING' },
       data: { customerId: r.customerId, pendingTelegramUserId: tg },
@@ -218,6 +230,7 @@ export async function linkTelegramContact(
     throw e
   })
   if (!result) return 'expired'
+  if (result.isNew) opts.onNewAccount?.()
   await notifyRelinked(result.oldChatId, opts)
   return 'ok'
 }
@@ -236,8 +249,9 @@ export async function linkTelegramContactDirect(
   const checked = checkContact(i, tg)
   if (typeof checked === 'string') return checked
   const r = await prisma.$transaction((tx) =>
-    linkPhoneTx(tx, { tg, chatId: String(i.chatId ?? ''), phone: checked.phone, name: i.name, locale: toLocale(i.locale) }, now),
+    linkPhoneTx(tx, { tg, chatId: String(i.chatId ?? ''), phone: checked.phone, name: i.name, locale: toLocale(i.locale), username: cleanUsername(i.username) }, now),
   )
+  if (r.isNew) opts.onNewAccount?.()
   await notifyRelinked(r.oldChatId, opts)
   return 'ok'
 }

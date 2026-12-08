@@ -49,6 +49,28 @@ function call(body: unknown, o: { cookie?: string; ip?: string } = {}) {
 const setCookies = (res: Response) => res.headers.getSetCookie()
 const cookieValue = (res: Response, name: string) => setCookies(res).find((c) => c.startsWith(`${name}=`))
 
+describe('Mini App launch keeps the username current', () => {
+  const launch = (id: number, username?: string) => {
+    const f = tgUser(id)
+    return call({ initData: signInitData({ ...f, user: { ...f.user, ...(username ? { username } : {}) } }, TOKEN) })
+  }
+  it('saves, updates and removes it, with an unchanged response', async () => {
+    const c = await mkAccount('9100', { locale: 'ru' })
+    const stored = async () => (await prisma.customer.findUniqueOrThrow({ where: { id: c.id } })).telegramUsername
+    expect(await (await launch(9100, 'first_name1')).json()).toEqual({ signedIn: true, locale: 'ru', next: '/ru' })
+    expect(await stored()).toBe('first_name1')
+    await launch(9100, 'second_name2')
+    expect(await stored()).toBe('second_name2')
+    await launch(9100)
+    expect(await stored()).toBeNull()
+  })
+  it('writes nothing for a Telegram user without an account', async () => {
+    const c = await mkAccount('9101', { account: false })
+    await launch(9101, 'someone')
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: c.id } })).telegramUsername).toBeNull()
+  })
+})
+
 describe('POST /api/tg/session', () => {
   it('linked Telegram user -> signed in, session + tg_mode cookies, account locale', async () => {
     const c = await mkAccount('9001')

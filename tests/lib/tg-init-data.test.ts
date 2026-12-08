@@ -11,6 +11,7 @@ describe('verifyInitData', () => {
     expect(verifyInitData(raw, TOKEN, { now })).toEqual({
       userId: '777',
       firstName: 'Aziz',
+      username: null,
       languageCode: 'ru',
       authDate: new Date((nowSec(now) - 60) * 1000),
     })

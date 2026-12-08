@@ -227,6 +227,8 @@ model Customer {
   // Customer account (Telegram sign-in). accountCreatedAt = null -> no account (order-only client).
   telegramUserId   String?           @unique
   telegramChatId   String?
+  telegramUsername String? // without "@"; shown to staff only
+  nameAskedAt      DateTime? // set while the bot waits for the customer's name
   accountLocale    String?
   notifyTelegram   Boolean           @default(true)
   sessionVersion   Int               @default(0)

@@ -15,7 +15,7 @@ export async function updateProfile(cid: number, input: ProfileInput): Promise<P
   }
   const r = await prisma.customer.updateMany({
     where: { id: cid, accountCreatedAt: { not: null } },
-    data: { name, accountLocale: locale, notifyTelegram: input.notifyTelegram },
+    data: { name, accountLocale: locale, notifyTelegram: input.notifyTelegram, nameAskedAt: null },
   })
   return r.count === 1 ? { ok: true } : { ok: false, error: 'NOT_FOUND' }
 }
@@ -53,6 +53,8 @@ export async function deleteAccount(cid: number): Promise<boolean> {
       data: {
         telegramUserId: null,
         telegramChatId: null,
+        telegramUsername: null,
+        nameAskedAt: null,
         accountLocale: null,
         notifyTelegram: true,
         accountCreatedAt: null,

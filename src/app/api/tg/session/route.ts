@@ -5,6 +5,7 @@ import { clientKey } from '@/lib/rate-limit'
 import { locales, type Locale } from '@/i18n/routing'
 import { CUSTOMER_COOKIE, issueCustomerSession } from '@/lib/account/session'
 import { verifyInitData } from '@/lib/tg/init-data'
+import { cleanUsername } from '@/lib/account/login'
 import { TG_MODE_COOKIE, siteIsHttps, tgCookieOptions } from '@/lib/tg/mode'
 import { tgSafeNext } from '@/lib/tg/next'
 import { tgSessionLimiter } from '@/lib/tg/limits'
@@ -35,7 +36,9 @@ export async function POST(req: NextRequest) {
     const tg = typeof body?.initData === 'string' && telegramBotToken ? verifyInitData(body.initData, telegramBotToken, { maxAgeSec: INIT_DATA_MAX_AGE_SEC }) : null
     if (!tg) return json({ error: 'BAD_INIT_DATA' }, 401)
 
-    const c = await prisma.customer.findUnique({ where: { telegramUserId: tg.userId }, select: { id: true, accountLocale: true, accountCreatedAt: true } })
+    const c = await prisma.customer.findUnique({ where: { telegramUserId: tg.userId }, select: { id: true, accountLocale: true, accountCreatedAt: true, telegramUsername: true } })
+    const username = cleanUsername(tg.username)
+    if (c?.accountCreatedAt && c.telegramUsername !== username) await prisma.customer.update({ where: { id: c.id }, data: { telegramUsername: username } })
     const token = c?.accountCreatedAt ? await issueCustomerSession(c.id) : null
     const locale = toLocale(token ? c?.accountLocale : null) ?? toLocale(tg.languageCode) ?? 'uz'
     const next = tgSafeNext(body?.next, locale)

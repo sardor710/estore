@@ -5,7 +5,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 // The data-check-string is every field except `hash`, sorted by key, as `key=value` joined by "\n";
 // secret = HMAC_SHA256(key "WebAppData", bot token); hash = hex HMAC_SHA256(secret, data-check-string).
 
-export type TgInitUser = { userId: string; firstName: string; languageCode: string | null; authDate: Date }
+export type TgInitUser = { userId: string; firstName: string; username: string | null; languageCode: string | null; authDate: Date }
 
 const MAX_FUTURE_SKEW_SEC = 60
 
@@ -38,6 +38,7 @@ export function verifyInitData(
     return {
       userId: String(user.id),
       firstName: typeof user.first_name === 'string' ? user.first_name : '',
+      username: typeof user.username === 'string' ? user.username : null,
       languageCode: typeof user.language_code === 'string' ? user.language_code : null,
       authDate: new Date(authSec * 1000),
     }
