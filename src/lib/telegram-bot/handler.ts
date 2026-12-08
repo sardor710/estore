@@ -129,7 +129,7 @@ async function onMessage(msg: Obj, f: typeof fetch, now: Date) {
  * Letters (any script), spaces, apostrophes, hyphens and dots only: the bot chat also gets order questions, sign-in
  * codes and links, none of which may become somebody's name.
  */
-const isName = (s: string) => s.length >= 2 && s.length <= 100 && /^[\p{L}\p{M}'’`. -]+$/u.test(s) && (s.match(/\p{L}/gu)?.length ?? 0) >= 2
+const isName = (s: string) => s.length >= 2 && s.length <= 100 && /^[\p{L}\p{M}'‘’`´. -]+$/u.test(s) && (s.match(/\p{L}/gu)?.length ?? 0) >= 2
 
 /** One button with the Telegram profile name, so a single tap answers. */
 /** False when the question could not be sent: then nothing is awaited from this customer. */

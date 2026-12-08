@@ -851,7 +851,7 @@ describe('only a name is taken as a name', () => {
   })
 
   it('accepts names in any script, with apostrophes, hyphens and initials', async () => {
-    for (const name of ['Oʻktam Gʼaniyev', "Anne-Marie O'Neil", 'Дильнора', 'Ali K.']) {
+    for (const name of ['Oʻktam Gʼaniyev', 'O‘ktam G‘aniyev', 'Ma´ruf', "Anne-Marie O'Neil", 'Дильнора', 'Ali K.']) {
       await prisma.customer.deleteMany()
       const tg = fakeTelegram()
       await send(tg, contactUpdate({ phone: PHONE, user_id: ME }))
