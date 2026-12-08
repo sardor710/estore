@@ -270,7 +270,7 @@ export default function ProductEditor({
               {errors.slug ? <p role="alert" className="mt-1 text-sm text-red-700">{errors.slug}</p> : null}
             </label>
             <label>
-              <Label>Category</Label>
+              <Label hint="sets price rules, breadcrumb and page layout">Main category</Label>
               <select className={input} value={data.categoryId} onChange={(e) => patch({ categoryId: Number(e.target.value) })}>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -280,12 +280,30 @@ export default function ProductEditor({
               </select>
               {errors.categoryId ? <p role="alert" className="mt-1 text-sm text-red-700">{errors.categoryId}</p> : null}
             </label>
+            <fieldset className="sm:col-span-2">
+              <legend className="mb-1 text-sm font-medium text-neutral-700">Also show in</legend>
+              <div className="grid max-h-44 gap-1 overflow-y-auto rounded-lg border border-neutral-200 p-2 sm:grid-cols-2">
+                {categories
+                  .filter((c) => c.id !== data.categoryId)
+                  .map((c) => (
+                    <label key={c.id} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="size-4"
+                        checked={(data.extraCategoryIds ?? []).includes(c.id)}
+                        onChange={(e) => patch({ extraCategoryIds: e.target.checked ? [...(data.extraCategoryIds ?? []), c.id] : (data.extraCategoryIds ?? []).filter((x) => x !== c.id) })}
+                      />
+                      {c.label}
+                    </label>
+                  ))}
+              </div>
+            </fieldset>
             <label>
-              <Label>Page template</Label>
+              <Label>Page layout</Label>
               <select className={input} value={data.templateOverride ?? ''} onChange={(e) => patch({ templateOverride: (e.target.value || null) as ProductInput['templateOverride'] })}>
-                <option value="">Inherit from category</option>
-                <option value="SIMPLE">SIMPLE</option>
-                <option value="DETAILED">DETAILED</option>
+                <option value="">Same as the main category</option>
+                <option value="SIMPLE">Simple</option>
+                <option value="DETAILED">Detailed</option>
               </select>
               {errors.templateOverride ? <p role="alert" className="mt-1 text-sm text-red-700">{errors.templateOverride}</p> : null}
             </label>

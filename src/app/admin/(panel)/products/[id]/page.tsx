@@ -4,8 +4,8 @@ import { loadEditorProduct, productPromotions } from '@/lib/admin/product-view'
 import { PageHeader } from '@/components/admin/ui'
 import BackLink from '@/components/admin/BackLink'
 import ProductEditor from '@/components/admin/ProductEditor'
-import type { L10n } from '@/lib/localized'
 import { requirePermission } from '@/lib/admin/session'
+import { categoryPaths } from '@/lib/admin/category-tree'
 import { brandOptions } from '@/lib/admin/brands'
 
 export const metadata = { title: 'Edit product' }
@@ -28,10 +28,7 @@ export default async function EditProductPage({
     searchParams,
   ])
   if (!product) notFound()
-  const categories = cats.map((c) => {
-    const n = (c.name ?? {}) as L10n
-    return { id: c.id, label: n.en || n.uz || n.ru || c.slug, template: c.template }
-  })
+  const categories = categoryPaths(cats).map((c) => ({ id: c.id, label: c.label, template: c.template }))
   const title = product.input.title.en || product.input.title.uz || product.input.slug
 
   return (
