@@ -205,7 +205,8 @@ export async function getCategoryPage(
   const tree = await getNavCategories()
   const found = findNode(tree, slug)
   if (!found) return null
-  const products = await publishedCards({ categoryId: { in: collectIds(found.node) } })
+  const ids = collectIds(found.node)
+  const products = await publishedCards({ OR: [{ categoryId: { in: ids } }, { extraCategories: { some: { categoryId: { in: ids } } } }] })
   const sort = opts.sort ?? 'new'
   if (sort === 'price-asc') products.sort((a, b) => a.minPriceUzs - b.minPriceUzs || b.id - a.id)
   else if (sort === 'price-desc') products.sort((a, b) => b.minPriceUzs - a.minPriceUzs || b.id - a.id)

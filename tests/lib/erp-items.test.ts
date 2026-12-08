@@ -75,6 +75,32 @@ describe('ensureErpItems', () => {
     expect(erp.docs('Item Group')).toHaveLength(3)
   })
 
+  it('turns an already synced leaf group into a parent before adding a subcategory under it', async () => {
+    await seed()
+    erp.add('Item Group', { name: 'Audio', item_group_name: 'Audio', parent_item_group: 'Zanko', is_group: 0 })
+    expect((await ensureErpItems({})).failed).toEqual([])
+    expect(erp.docs('Item Group').find((g) => g.name === 'Audio')!.is_group).toBe(1)
+  })
+
+  it('a category whose group cannot be created fails only its own SKUs, which retry later', async () => {
+    const p = await seed()
+    const other = await prisma.category.create({ data: { slug: 'power', name: { en: 'Power' } } })
+    await prisma.product.create({
+      data: { slug: 'pw', categoryId: other.id, title: { en: 'PW' }, subtitle: {}, shortSpec: {}, descriptionHtml: {}, sections: [], highlights: [], inTheBox: [], faq: [], specs: [], reviewed: {}, images: [], variants: { create: [{ sku: 'PW1', name: {}, priceUzs: 5 }] } },
+    })
+    erp.intercept = (method, path, body) =>
+      method === 'POST' && path === '/api/resource/Item Group' && (body as { item_group_name: string }).item_group_name === 'Earbuds'
+        ? new Response(JSON.stringify({ exc_type: 'ValidationError' }), { status: 417 })
+        : null
+    const r = await ensureErpItems({})
+    expect(r.created).toBe(1)
+    expect(r.failed.map((f) => f.sku).sort()).toEqual(p.variants.map((v) => v.sku).sort())
+    expect(erp.docs('Item').map((i) => i.name)).toEqual(['PW1'])
+    expect(await prisma.variant.count({ where: { erpLinkedAt: null } })).toBe(2)
+    erp.intercept = null
+    expect((await ensureErpItems({})).created).toBe(2)
+  })
+
   it('never overwrites a price that already exists in ERP', async () => {
     await seed()
     erp.add('Item Price', { item_code: 'WF1000XM5/B', price_list: 'Zanko Retail', price_list_rate: 999 })

@@ -8,6 +8,7 @@ import { loadPromotionInput, savePromotion, type PromotionInput } from './promot
 import type { Staff } from './session'
 import type { L10n } from '@/lib/localized'
 import type { FaqItem, Highlight, Section, SpecGroup } from '@/lib/catalog'
+import { setMainCategory } from './categories'
 import { isHtml } from '@/lib/rich-text'
 import { SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, SLUG_RE, STALE_PRODUCT, STALE_STOCK, checkPublishable, cleanL10n, isProductImageUrl, type ActionResult, type BulkActionInput, type BulkResult, type EditBaseline, type ProductInput, type UpdateResult } from './products-shared'
 
@@ -122,6 +123,10 @@ export async function updateProduct(id: number, rawInput: ProductInput, baseline
   if (!isInt(input.categoryId) || !(await prisma.category.findUnique({ where: { id: input.categoryId }, select: { id: true } }))) {
     errors.categoryId = 'Choose an existing category.'
   }
+  const extraIds = Array.isArray(input.extraCategoryIds) ? [...new Set(input.extraCategoryIds.filter((x) => isInt(x) && x !== input.categoryId))] : null
+  if (extraIds?.length && (await prisma.category.count({ where: { id: { in: extraIds } } })) !== extraIds.length) {
+    errors.categoryId = 'An extra category no longer exists. Reload the page.'
+  }
   if (input.brandId !== null && (!isInt(input.brandId) || !(await prisma.brand.findUnique({ where: { id: input.brandId }, select: { id: true } })))) {
     errors.brandId = 'Choose an existing brand (or none).'
   }
@@ -227,6 +232,10 @@ export async function updateProduct(id: number, rawInput: ProductInput, baseline
         },
       })
       if (moved.count !== 1) throw new Stale(STALE_PRODUCT)
+      if (extraIds) {
+        await tx.productCategory.deleteMany({ where: { productId: id } })
+        for (const categoryId of extraIds) await tx.productCategory.create({ data: { productId: id, categoryId } })
+      } else await tx.productCategory.deleteMany({ where: { productId: id, categoryId: input.categoryId } })
       for (const r of removed) {
         const gone = await tx.variant.deleteMany({ where: { id: r.id, ...(linked.has(r.id) ? {} : { stock: expectStock(r.id) }) } })
         if (gone.count !== 1) throw new Stale(STALE_STOCK)
@@ -373,7 +382,7 @@ export async function bulkAction(ids: number[], a: BulkActionInput, actor: Staff
       action = 'delete'
       summary = `Deleted product #${id} "${slug}" (bulk)`
     } else if (a.type === 'setCategory') {
-      await prisma.product.update({ where: { id }, data: { categoryId } })
+      await setMainCategory(id, categoryId)
       summary = `Moved product #${id} to category "${label}" (bulk)`
     } else if (a.type === 'setBrand') {
       await prisma.product.update({ where: { id }, data: { brandId } })
@@ -454,7 +463,7 @@ async function firstFree(base: string, taken: (candidate: string) => Promise<boo
 
 /** Copies a product as a DRAFT (`<slug>-copy[-n]`, SKUs `<sku>-COPY[-n]`, stock 0, not linked to an import source); returns the new id. */
 export async function duplicateProduct(id: number, actor: Staff): Promise<number> {
-  const src = await prisma.product.findUnique({ where: { id }, include: { variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] } } })
+  const src = await prisma.product.findUnique({ where: { id }, include: { variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }, extraCategories: true } })
   if (!src) throw new Error('Product not found.')
   const slug = await firstFree(`${src.slug}-copy`, async (s) => Boolean(await prisma.product.findUnique({ where: { slug: s }, select: { id: true } })))
   const skus: string[] = []
@@ -467,6 +476,7 @@ export async function duplicateProduct(id: number, actor: Staff): Promise<number
     data: {
       slug,
       categoryId: src.categoryId,
+      extraCategories: { create: src.extraCategories.map((x) => ({ categoryId: x.categoryId })) },
       templateOverride: src.templateOverride,
       status: 'DRAFT',
       brandId: src.brandId,

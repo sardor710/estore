@@ -135,7 +135,7 @@ async function matching(p: ProductListParams): Promise<ProductRow[]> {
         ...(p.status ? { status: p.status } : {}),
         ...(p.brandId ? { brandId: p.brandId } : {}),
       },
-      include: { variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }, category: true, brand: true },
+      include: { variants: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }, category: true, brand: true, extraCategories: true },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     }),
     getSettings(),
@@ -149,7 +149,8 @@ async function matching(p: ProductListParams): Promise<ProductRow[]> {
 
   const out: ProductRow[] = []
   for (const r of rows) {
-    if (p.categoryId && !(ancestry.get(r.categoryId) ?? [r.categoryId]).includes(p.categoryId)) continue
+    const inCategory = (c: number) => (ancestry.get(c) ?? [c]).includes(p.categoryId!)
+    if (p.categoryId && !inCategory(r.categoryId) && !r.extraCategories.some((x) => inCategory(x.categoryId))) continue
     if (needle) {
       const titles = Object.values(l10n(r.title)).filter((x): x is string => typeof x === 'string')
       const hit = titles.some((t) => t.toLowerCase().includes(needle)) || r.variants.some((v) => v.sku.toLowerCase().includes(needle)) || r.slug.includes(needle)

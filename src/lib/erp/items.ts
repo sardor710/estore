@@ -42,8 +42,11 @@ const en = (v: unknown): string => {
 const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : typeof v === 'string' ? (JSON.parse(v) as unknown[]) : [])
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** Category id → ERP Item Group name, creating the tree under "Zanko" as needed. */
-async function syncGroups(categoryIds: Set<number>): Promise<Map<number, string>> {
+/**
+ * Category id → ERP Item Group name, creating the tree under "Zanko" as needed. A category whose group cannot be
+ * created is reported in `errors`: its SKUs wait for the next run rather than being filed somewhere else.
+ */
+async function syncGroups(categoryIds: Set<number>): Promise<{ groups: Map<number, string>; errors: Map<number, string> }> {
   const all = await prisma.category.findMany({ select: { id: true, parentId: true, name: true } })
   const byId = new Map(all.map((c) => [c.id, c]))
   const hasChildren = new Set(all.map((c) => c.parentId).filter((x): x is number => x != null))
@@ -58,18 +61,29 @@ async function syncGroups(categoryIds: Set<number>): Promise<Map<number, string>
     let name = base
     for (const candidate of [base, `${base} (Zanko)`]) {
       name = candidate
-      const found = await erpList<{ name: string; parent_item_group: string }>('Item Group', [['name', '=', candidate]], ['name', 'parent_item_group'])
+      const found = await erpList<{ name: string; parent_item_group: string; is_group: number }>('Item Group', [['name', '=', candidate]], ['name', 'parent_item_group', 'is_group'])
       if (found.length === 0) {
         await erpInsert('Item Group', { item_group_name: candidate, parent_item_group: parent, is_group: hasChildren.has(id) ? 1 : 0 })
         break
       }
-      if (found[0].parent_item_group === parent) break
+      if (found[0].parent_item_group === parent) {
+        // It was synced as a leaf and has since gained subcategories.
+        if (hasChildren.has(id) && !found[0].is_group) await erpSetValue('Item Group', candidate, { is_group: 1 })
+        break
+      }
     }
     out.set(id, name)
     return name
   }
-  for (const id of categoryIds) await resolve(id)
-  return out
+  const errors = new Map<number, string>()
+  for (const id of categoryIds) {
+    try {
+      await resolve(id)
+    } catch (e) {
+      errors.set(id, errMsg(e))
+    }
+  }
+  return { groups: out, errors }
 }
 
 async function ensureBrand(name: string | null, seen: Set<string>): Promise<string | null> {
@@ -114,13 +128,18 @@ export async function ensureErpItems(opts: { variantIds?: number[]; all?: boolea
   const result: EnsureResult = { created: 0, updated: 0, failed: [] }
   if (variants.length === 0) return result
 
-  const groups = await syncGroups(new Set(variants.map((v) => v.product.categoryId)))
+  const { groups, errors: groupErrors } = await syncGroups(new Set(variants.map((v) => v.product.categoryId)))
   const ours = new Set<string>([ERP.itemGroupRoot, ...groups.values()])
   const brands = new Set<string>()
   const imageCache = new Map<string, Loaded | null>()
 
   for (const v of variants) {
     const p = v.product
+    const groupError = groupErrors.get(p.categoryId)
+    if (groupError !== undefined) {
+      result.failed.push({ sku: v.sku, error: `ERP item group could not be created: ${groupError}` })
+      continue
+    }
     try {
       const brand = await ensureBrand(p.brand?.name ?? null, brands)
       const variantName = en(v.name)

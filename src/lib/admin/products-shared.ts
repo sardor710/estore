@@ -20,6 +20,8 @@ export type VariantInput = {
 export type ProductInput = {
   slug: string
   categoryId: number
+  /** Further categories that list the product; omitted = left as they are. */
+  extraCategoryIds?: number[]
   templateOverride: 'SIMPLE' | 'DETAILED' | null
   brandId: number | null
   badge: string | null

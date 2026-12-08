@@ -24,12 +24,14 @@ export function rowToInput(p: {
   slug: string; categoryId: number; templateOverride: string | null; brandId: number | null; badge: string | null
   title: unknown; subtitle: unknown; shortSpec: unknown; descriptionHtml: unknown; sections: unknown; highlights: unknown
   inTheBox: unknown; faq: unknown; specs: unknown; images: unknown; reviewed: unknown; seoTitle?: unknown; seoDescription?: unknown
+  extraCategories?: { categoryId: number }[]
   variants: { id: number; sku: string; name: unknown; priceUzs: number; compareAtUzs: number | null; stock: number; colorHex: string | null; imageIndex: number | null; sortOrder: number; erpLinkedAt?: Date | null }[]
 }): ProductInput {
   const rev = (p.reviewed && typeof p.reviewed === 'object' ? p.reviewed : {}) as { uz?: boolean; ru?: boolean }
   return {
     slug: p.slug,
     categoryId: p.categoryId,
+    extraCategoryIds: (p.extraCategories ?? []).map((x) => x.categoryId).sort((a, b) => a - b),
     templateOverride: p.templateOverride === 'SIMPLE' || p.templateOverride === 'DETAILED' ? p.templateOverride : null,
     brandId: p.brandId,
     badge: p.badge,
@@ -53,7 +55,7 @@ export function rowToInput(p: {
 }
 
 export async function loadEditorProduct(id: number): Promise<EditorProduct | null> {
-  const p = await prisma.product.findUnique({ where: { id }, include: { variants: true } })
+  const p = await prisma.product.findUnique({ where: { id }, include: { variants: true, extraCategories: true } })
   if (!p) return null
   const input = rowToInput(p)
   const keys = new Set<string>()
