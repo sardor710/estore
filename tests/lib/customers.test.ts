@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { prisma } from '@/lib/db'
 import { createOrder } from '@/lib/orders'
 import { updateSettings } from '@/lib/settings'
 import { segmentOf, listCustomers, getCustomer, updateCustomer, customersCsv } from '@/lib/customers'
 import type { Staff } from '@/lib/admin/session'
+import { customerFromToken, issueCustomerSession } from '@/lib/account/session'
 
 const NOW = new Date('2026-11-17T12:00:00Z')
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000)
@@ -198,5 +199,23 @@ describe('customer accounts in the admin list', () => {
     const b = await prisma.customer.create({ data: { phone: '+998901112244', name: 'Bobur', region: '', tags: [] } })
     expect(await getCustomer(a.id)).toMatchObject({ lastLoginAt: login, lastSeenAt: seen })
     expect(await getCustomer(b.id)).toMatchObject({ lastLoginAt: null, lastSeenAt: null })
+  })
+})
+
+describe('Telegram details are for the admin client page only', () => {
+  beforeEach(() => void (process.env.SESSION_SECRET = 'k'.repeat(40)))
+  it('the detail has them; list rows, CSV and the customer\'s own session data do not', async () => {
+    const c = await prisma.customer.create({
+      data: { phone: '+998935550011', name: 'Aziz', region: '', tags: [], telegramUserId: '88', telegramChatId: '778899', telegramUsername: 'hidden_handle', accountCreatedAt: new Date() },
+    })
+    expect((await getCustomer(c.id))?.telegram).toEqual({ username: 'hidden_handle', chatId: '778899' })
+    const outside = JSON.stringify([
+      await listCustomers({ page: 1 }),
+      await customersCsv({}),
+      await customerFromToken(await issueCustomerSession(c.id)),
+    ])
+    expect(outside).toContain('Aziz')
+    expect(outside).not.toContain('hidden_handle')
+    expect(outside).not.toContain('778899')
   })
 })

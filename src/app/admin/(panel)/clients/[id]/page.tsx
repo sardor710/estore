@@ -74,6 +74,35 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             <p className="text-xs text-neutral-500">Orders and spent count confirmed and delivered orders only.</p>
           </div>
 
+          {c.accountCreatedAt ? (
+            <div className={card}>
+              <h2 className="mb-1 text-base font-semibold text-neutral-900">Telegram</h2>
+              <p className="mb-3 text-xs text-neutral-500">Visible to staff only; the customer does not see the username or chat ID.</p>
+              <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Name</dt>
+                  <dd className="mt-0.5 break-words font-semibold text-neutral-900">{c.name}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Username</dt>
+                  <dd className="mt-0.5 break-all font-semibold text-neutral-900">
+                    {c.telegram.username ? (
+                      <a className="text-indigo-700 underline underline-offset-2" href={`https://t.me/${c.telegram.username}`} target="_blank" rel="noreferrer">
+                        @{c.telegram.username}
+                      </a>
+                    ) : (
+                      <span className="font-normal text-neutral-500">no username</span>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Chat ID</dt>
+                  <dd className="mt-0.5 break-all font-mono font-semibold text-neutral-900">{c.telegram.chatId ?? '-'}</dd>
+                </div>
+              </dl>
+            </div>
+          ) : null}
+
           <div className={card}>
             <h2 className="mb-3 text-base font-semibold text-neutral-900">Order history</h2>
             {c.history.length === 0 ? (

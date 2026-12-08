@@ -158,6 +158,8 @@ export async function listCustomers(
 
 export type CustomerOrder = { id: number; number: number; status: string; totalUzs: number; createdAt: Date }
 export type CustomerDetail = CustomerRow & {
+  /** For staff only: never part of list rows, the CSV or anything the customer receives. */
+  telegram: { username: string | null; chatId: string | null }
   history: CustomerOrder[]
   /** Latest website sign-in (Telegram link or code); null when never. */
   lastLoginAt: Date | null
@@ -191,6 +193,7 @@ export async function getCustomer(id: number, now: Date = new Date()): Promise<C
   return {
     id: c.id, phone: c.phone, name: c.name, region: c.region, notes: c.notes, tags: toTags(c.tags), blocked: c.blocked, accountCreatedAt: c.accountCreatedAt, createdAt: c.createdAt,
     ...s, segment: segmentOf(s, settings.vipThresholdUzs, now), history, lastLoginAt: c.lastLoginAt, lastSeenAt: c.lastSeenAt,
+    telegram: { username: c.telegramUsername, chatId: c.telegramChatId },
   }
 }
 
