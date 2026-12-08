@@ -164,6 +164,8 @@ async function linkPhoneTx(
         telegramChatId: a.chatId,
         telegramUsername: a.username,
         ...(!existing.accountCreatedAt || relinked ? { nameAskedAt: now } : {}),
+        // the previous holder's name is not this person's
+        ...(relinked ? { name: cleanName(a.name) || existing.phone } : {}),
         accountLocale: a.locale ?? existing.accountLocale,
         accountCreatedAt: existing.accountCreatedAt ?? now,
         // another Telegram user takes the number over: old sessions end and the previous holder's times go

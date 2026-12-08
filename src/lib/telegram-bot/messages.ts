@@ -87,8 +87,8 @@ const uz: BotCopy = {
   badPhone: 'Kechirasiz, kirish faqat Oʻzbekiston raqami (+998) bilan ishlaydi. Buyurtmani saytda kirmasdan ham berishingiz mumkin.',
   phoneReceived: 'Rahmat, raqamingiz qabul qilindi.',
   askName: 'Ismingiz nima? Yozib yuboring yoki pastdagi tugmani bosing.',
-  nameInvalid: 'Ism 2 tadan 100 tagacha belgidan iborat boʻlishi kerak. Iltimos, qaytadan yozing.',
-  nameSaved: (name) => `Rahmat, ${name}!`,
+  nameInvalid: 'Iltimos, faqat ismingizni yozing (harflar bilan, 2 tadan 100 tagacha belgi).',
+  nameSaved: (name) => `Rahmat, ${name}! Ismni istalgan vaqtda profilingizda oʻzgartirishingiz mumkin.`,
   confirmPrompt:
     'Kimdir sizning Telegramingiz orqali «Zanko» saytiga kirmoqda. ' +
     'Faqat hozir saytga OʻZINGIZ kirayotgan boʻlsangiz davom eting. Birov yuborgan havola orqali kirishni hech qachon tasdiqlamang.\n\n' +
@@ -154,8 +154,8 @@ const ru: BotCopy = {
   badPhone: 'К сожалению, войти можно только с узбекским номером (+998). Заказ на сайте можно оформить и без входа.',
   phoneReceived: 'Спасибо, номер получен.',
   askName: 'Как вас зовут? Напишите имя или нажмите кнопку внизу.',
-  nameInvalid: 'Имя должно быть от 2 до 100 символов. Напишите, пожалуйста, ещё раз.',
-  nameSaved: (name) => `Спасибо, ${name}!`,
+  nameInvalid: 'Напишите, пожалуйста, только ваше имя (буквами, от 2 до 100 символов).',
+  nameSaved: (name) => `Спасибо, ${name}! Имя всегда можно изменить в профиле.`,
   confirmPrompt:
     'Кто-то входит на сайт «Zanko» через ваш Telegram. ' +
     'Продолжайте, только если прямо сейчас на сайт входите ВЫ сами. Никогда не подтверждайте вход по ссылке, которую вам кто-то прислал.\n\n' +
@@ -221,8 +221,8 @@ const en: BotCopy = {
   badPhone: 'Sorry, sign-in only works with an Uzbek phone number (+998). You can still order on the website without signing in.',
   phoneReceived: 'Thanks, got your number.',
   askName: 'What is your name? Type it, or tap the button below.',
-  nameInvalid: 'A name needs 2 to 100 characters. Please type it again.',
-  nameSaved: (name) => `Thank you, ${name}!`,
+  nameInvalid: 'Please send just your name (letters, 2 to 100 characters).',
+  nameSaved: (name) => `Thank you, ${name}! You can change it any time in your profile.`,
   confirmPrompt:
     'Someone is signing in to Zanko with your Telegram. ' +
     'Only continue if YOU are signing in on the website right now. Never confirm a link someone sent you.\n\n' +

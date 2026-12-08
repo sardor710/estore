@@ -832,3 +832,55 @@ describe('asking a new customer their name', () => {
     }
   })
 })
+
+describe('only a name is taken as a name', () => {
+  const PHONE = '+998901234567'
+  const me = () => prisma.customer.findUniqueOrThrow({ where: { phone: PHONE } })
+  const send = (tg: ReturnType<typeof fakeTelegram>, update: unknown) => handleUpdate(update, { fetchImpl: tg.fetchImpl, now: NOW })
+  const last = (tg: ReturnType<typeof fakeTelegram>) => tg.sent()[tg.sent().length - 1].body
+
+  it('re-asks for codes, questions, links, phone numbers and handles', async () => {
+    const tg = fakeTelegram()
+    await send(tg, contactUpdate({ phone: PHONE, user_id: ME }))
+    for (const text of ['123456', 'when will it arrive?', 'http://zanko.uz', '+998 90 123 45 67', '@someone', 'two\nlines']) {
+      await send(tg, textUpdate(text))
+      expect(last(tg).text).toBe(botCopy('en').nameInvalid)
+    }
+    expect(await me()).toMatchObject({ name: 'Ali' })
+    expect((await me()).nameAskedAt).not.toBeNull()
+  })
+
+  it('accepts names in any script, with apostrophes, hyphens and initials', async () => {
+    for (const name of ['Oʻktam Gʼaniyev', "Anne-Marie O'Neil", 'Дильнора', 'Ali K.']) {
+      await prisma.customer.deleteMany()
+      const tg = fakeTelegram()
+      await send(tg, contactUpdate({ phone: PHONE, user_id: ME }))
+      await send(tg, textUpdate(name))
+      expect((await me()).name).toBe(name)
+    }
+  })
+
+  it('offers no button for a Telegram name that would be refused', async () => {
+    const tg = fakeTelegram()
+    await send(tg, contactUpdate({ phone: PHONE, user_id: ME, first_name: '🔥 777' }))
+    expect(last(tg).text).toBe(botCopy('en').askName)
+    expect(last(tg).reply_markup).toEqual({ remove_keyboard: true })
+  })
+
+  it('if the question cannot be sent, nothing is awaited and sign-in goes on', async () => {
+    const tg = fakeTelegram()
+    const flaky = (async (url: string, init?: RequestInit) =>
+      String(init?.body ?? '').includes(botCopy('en').askName) ? Response.json({ ok: false }, { status: 400 }) : tg.fetchImpl(url, init)) as unknown as typeof fetch
+    const login = await startLogin(NOW)
+    await handleUpdate(textUpdate(`/start login_${login.token}`), { fetchImpl: flaky, now: NOW })
+    await handleUpdate(contactUpdate({ phone: PHONE, user_id: ME }), { fetchImpl: flaky, now: NOW })
+    expect(promptOf(tg).buttons.map((b) => b.text)).toContain(login.checkCode)
+    expect((await me()).nameAskedAt).toBeNull()
+  })
+
+  it('a number moved to another person drops the previous name at once', async () => {
+    await send(fakeTelegram(), contactUpdate({ phone: PHONE, user_id: ME, first_name: 'Previous' }))
+    await send(fakeTelegram(), contactUpdate({ phone: PHONE, user_id: OTHER, first_name: 'Newcomer' }, OTHER))
+    expect(await me()).toMatchObject({ name: 'Newcomer', telegramUserId: String(OTHER) })
+  })
+})

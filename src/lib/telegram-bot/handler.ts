@@ -125,21 +125,28 @@ async function onMessage(msg: Obj, f: typeof fetch, now: Date) {
   await say(ctx, ctx.copy.welcome(siteHome(ctx.locale)), openShopMarkup(ctx))
 }
 
-const isName = (s: string) => s.length >= 2 && s.length <= 100
+/**
+ * Letters (any script), spaces, apostrophes, hyphens and dots only: the bot chat also gets order questions, sign-in
+ * codes and links, none of which may become somebody's name.
+ */
+const isName = (s: string) => s.length >= 2 && s.length <= 100 && /^[\p{L}\p{M}'’`. -]+$/u.test(s) && (s.match(/\p{L}/gu)?.length ?? 0) >= 2
 
 /** One button with the Telegram profile name, so a single tap answers. */
-function askName(ctx: Ctx, telegramName: string) {
+/** False when the question could not be sent: then nothing is awaited from this customer. */
+async function askName(ctx: Ctx, telegramName: string): Promise<boolean> {
   const suggestion = cleanName(telegramName)
-  const markup: ReplyMarkup = isName(suggestion) && !suggestion.startsWith('/') ? { keyboard: [[{ text: suggestion }]], one_time_keyboard: true, resize_keyboard: true } : REMOVE_KEYBOARD
-  return say(ctx, ctx.copy.askName, markup)
+  const markup: ReplyMarkup = isName(suggestion) ? { keyboard: [[{ text: suggestion }]], one_time_keyboard: true, resize_keyboard: true } : REMOVE_KEYBOARD
+  if (await say(ctx, ctx.copy.askName, markup)) return true
+  await prisma.customer.updateMany({ where: { telegramUserId: ctx.userId }, data: { nameAskedAt: null } })
+  return false
 }
 
 /** Takes `text` as the name if this account was asked recently. False = it was not an answer. */
 async function onNameAnswer(ctx: Ctx, text: string): Promise<boolean> {
   const c = await prisma.customer.findUnique({ where: { telegramUserId: ctx.userId }, select: { id: true, accountCreatedAt: true, nameAskedAt: true } })
   if (!c?.accountCreatedAt || !c.nameAskedAt || ctx.now.getTime() - c.nameAskedAt.getTime() > NAME_WINDOW_MS) return false
-  // Length is judged before cleanName, which would silently cut a long text to 100.
-  if (!isName(text.replace(/\s+/g, ' ').trim()) || !isName(cleanName(text))) {
+  // Judged before cleanName, which would turn line breaks into spaces and silently cut a long text.
+  if (!isName(text.replace(/ +/g, ' ').trim())) {
     await say(ctx, ctx.copy.nameInvalid)
     return true
   }
@@ -277,7 +284,7 @@ async function onContact(ctx: Ctx, contact: Obj, from: Obj) {
   if (r === 'expired') return say(ctx, ctx.copy.linkExpired(siteLogin(ctx.locale)), REMOVE_KEYBOARD)
   await say(ctx, ctx.copy.phoneReceived, REMOVE_KEYBOARD)
   // The code buttons follow the name answer.
-  if (isNew) return askName(ctx, name)
+  if (isNew && (await askName(ctx, name))) return
   await sendConfirmPrompt(ctx, loginId)
 }
 
