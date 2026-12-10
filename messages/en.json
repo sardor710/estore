@@ -76,6 +76,8 @@
     "related": "You may also like",
     "features": "Key features",
     "noImage": "No image",
+    "prevPhoto": "Previous photo",
+    "nextPhoto": "Next photo",
     "prevImage": "Previous image",
     "nextImage": "Next image",
     "showImage": "Show image {n}",

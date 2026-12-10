@@ -187,6 +187,15 @@ describe('card shape', () => {
     const [oos] = await getSaleProducts()
     expect(oos.quickAddStock).toBe(0)
   })
+  it('carries up to 6 photos so the card can switch them in place', async () => {
+    const c = await mkCat('chargers')
+    const p = await mkProduct({ slug: 'pics', categoryId: c.id, variants: [{ sku: 'P1', priceUzs: 100, compareAtUzs: 130 }] })
+    const pics = Array.from({ length: 8 }, (_, i) => `/u/${i}.jpg`)
+    await prisma.product.update({ where: { id: p.id }, data: { images: pics } })
+    const [card] = await getSaleProducts()
+    expect(card.image).toBe('/u/0.jpg')
+    expect(card.images).toEqual(pics.slice(0, 6))
+  })
 })
 
 describe('promotions in the catalog', () => {

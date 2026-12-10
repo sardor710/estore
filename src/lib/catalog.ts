@@ -37,6 +37,8 @@ export type CardProduct = {
   shortSpec: L10n
   badge: string | null
   image: string | null
+  /** First few product photos (image = images[0]) so the card can switch photos in place */
+  images: string[]
   /** Effective (after promotion) price of the cheapest variant */
   minPriceUzs: number
   /** Original price when a promotion applies, else the cheapest variant's compare-at when it is a real discount */
@@ -117,6 +119,9 @@ function effective<V extends { priceUzs: number; compareAtUzs: number | null }>(
 }
 
 /** Storefront card of a product (cheapest variant after active promotions, first in-stock variant for quick add). */
+/** Photos a product card can flip through. */
+const CARD_IMAGES = 6
+
 export function toCard(p: ProductWithVariants, price: Pricer): CardProduct {
   const vs = p.variants.map((v) => effective(v, p, price)).sort((a, b) => a.priceUzs - b.priceUzs || a.sortOrder - b.sortOrder)
   const cheapest = vs[0]
@@ -129,6 +134,7 @@ export function toCard(p: ProductWithVariants, price: Pricer): CardProduct {
     shortSpec: asL10n(p.shortSpec),
     badge: p.badge,
     image: images[0] ?? null,
+    images: images.slice(0, CARD_IMAGES),
     minPriceUzs: cheapest?.priceUzs ?? 0,
     compareAtUzs: cheapest && cheapest.compareAtUzs != null && cheapest.compareAtUzs > cheapest.priceUzs ? cheapest.compareAtUzs : null,
     hasMultiplePrices: vs.some((v) => v.priceUzs !== cheapest?.priceUzs),

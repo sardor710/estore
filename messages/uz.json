@@ -76,6 +76,8 @@
     "related": "Sizga yoqishi mumkin",
     "features": "Asosiy xususiyatlar",
     "noImage": "Rasm yoʻq",
+    "prevPhoto": "Oldingi rasm",
+    "nextPhoto": "Keyingi rasm",
     "prevImage": "Oldingi rasm",
     "nextImage": "Keyingi rasm",
     "showImage": "{n}-rasmni koʻrsatish",

@@ -13,6 +13,7 @@ import { useCart } from '@/lib/cart/useCart'
 import { flyToCart } from '@/lib/cart/flyToCart'
 import { showCartToast } from '@/lib/cart/cartToast'
 import FavoriteButton from '@/components/account/FavoriteButton'
+import { CardPhotoArrows, CardPhotos, useCardGallery } from './CardGallery'
 
 export default function ProductCard({ product, locale }: { product: CardProduct; locale: Locale }) {
   const t = useTranslations('product')
@@ -21,6 +22,8 @@ export default function ProductCard({ product, locale }: { product: CardProduct;
   const title = l10n(product.title, locale)
   const shortSpec = l10n(product.shortSpec, locale)
   const href = path(locale, `/p/${product.slug}`)
+  const images = product.images?.length ? product.images : product.image ? [product.image] : []
+  const gallery = useCardGallery(images.length)
 
   const quickAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!product.quickAddVariantId) return
@@ -39,22 +42,14 @@ export default function ProductCard({ product, locale }: { product: CardProduct;
   return (
     <div className="group relative flex h-full flex-col rounded-xl border border-neutral-100/80 bg-white p-3 transition-all duration-300 hover:shadow-md sm:p-4">
       <Link href={href} className="block outline-offset-4">
-        <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-[#f6f6f7] p-4 transition-colors group-hover:bg-[#f0f0f2]">
+        <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-[#f6f6f7] transition-colors group-hover:bg-[#f0f0f2]">
           {product.badge && (
             <span className="absolute left-3 top-3 z-10 rounded bg-black px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
               {product.badge}
             </span>
           )}
-          {product.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={product.image}
-              alt={title}
-              loading="lazy"
-              className={`h-full w-full object-contain object-center transition-all duration-500 ease-out group-hover:scale-105 ${
-                product.inStock ? '' : 'opacity-50'
-              }`}
-            />
+          {images.length ? (
+            <CardPhotos images={images} alt={title} dim={!product.inStock} gallery={gallery} />
           ) : (
             <span className="text-xs text-neutral-400">{t('noImage')}</span>
           )}
@@ -71,7 +66,8 @@ export default function ProductCard({ product, locale }: { product: CardProduct;
           {shortSpec && <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{shortSpec}</p>}
         </div>
       </Link>
-      {/* Outside the link (no button inside <a>), positioned over the image's top-right corner. */}
+      {/* Outside the link (no button inside <a>), positioned over the image. */}
+      <CardPhotoArrows count={images.length} gallery={gallery} prevLabel={t('prevPhoto')} nextLabel={t('nextPhoto')} />
       <div className="absolute right-5 top-5 z-10 sm:right-6 sm:top-6">
         <FavoriteButton productId={product.id} name={title} locale={locale} />
       </div>
