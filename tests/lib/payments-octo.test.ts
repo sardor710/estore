@@ -101,6 +101,10 @@ describe('octoStatus', () => {
     expect(calls[0].body).toEqual({ octo_shop_id: 43297, octo_secret: 'secret-xyz', shop_transaction_id: 'zanko-1001-1' })
     expect(s).toEqual({ uuid: 'uuid-1', status: 'succeeded', totalSum: 1500000, maskedPan: '860049** **** 1234', cardVendor: 'Uzcard', payedTime: '2026-11-26 15:00:00' })
   })
+  it('builds the masked card from first6/last4 when maskedPan is absent', async () => {
+    const { f } = fakeFetch({ error: 0, data: { octo_payment_UUID: 'uuid-3', status: 'succeeded', total_sum: 90000, first6: '860049', last4: '1234' } })
+    expect((await octoStatus('t', f)).maskedPan).toBe('8600 49** **** 1234')
+  })
   it('falls back to top-level fields', async () => {
     const { f } = fakeFetch({ error: 0, octo_payment_UUID: 'uuid-2', status: 'canceled', total_sum: 5 })
     expect(await octoStatus('t', f)).toMatchObject({ uuid: 'uuid-2', status: 'canceled', totalSum: 5 })

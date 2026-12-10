@@ -105,7 +105,10 @@ export async function octoStatus(shopTransactionId: string, f: typeof fetch = fe
   const c = requireConfig()
   const d = await call('/prepare_payment', { octo_shop_id: c.shopId, octo_secret: c.secret, shop_transaction_id: shopTransactionId }, f)
   const out: OctoStatus = { uuid: str(d.octo_payment_UUID) ?? '', status: str(d.status) ?? 'unknown', totalSum: num(d.total_sum) }
-  const pan = str(d.maskedPan)
+  // Status replies carry the card as first6/last4 (maskedPan only comes in the callback).
+  const first6 = str(d.first6) ?? (typeof d.first6 === 'number' ? String(d.first6) : undefined)
+  const last4 = str(d.last4) ?? (typeof d.last4 === 'number' ? String(d.last4).padStart(4, '0') : undefined)
+  const pan = str(d.maskedPan) ?? (first6 && last4 ? `${first6.slice(0, 4)} ${first6.slice(4)}** **** ${last4}` : undefined)
   const vendor = str(d.card_vendor)
   const paid = str(d.payed_time)
   if (pan) out.maskedPan = pan
