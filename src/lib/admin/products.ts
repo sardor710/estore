@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { MAX_PRODUCT_VIDEOS, parseYouTube } from '@/lib/video'
 import { erpFlagOn } from '@/lib/erp/outbox'
 import { sanitizeHtml } from '@/lib/sanitize'
 import { Prisma } from '@/generated/prisma/client'
@@ -144,6 +145,15 @@ export async function updateProduct(id: number, rawInput: ProductInput, baseline
   const images = Array.isArray(input.images) ? input.images.map((s) => str(s).trim()).filter(Boolean) : []
   const badImage = images.find((u) => !isProductImageUrl(u))
   if (badImage !== undefined) errors.images = `Only http(s) image URLs or uploaded images are allowed: ${badImage.slice(0, 80)}`
+  // Videos: YouTube links only, stored in canonical form; undefined = keep what the product has.
+  let videos: string[] | undefined
+  if (input.videos !== undefined) {
+    const raw = (Array.isArray(input.videos) ? input.videos : []).map((s) => str(s).trim()).filter(Boolean)
+    const bad = raw.find((u) => !parseYouTube(u))
+    if (bad !== undefined) errors.videos = `Only YouTube video links are allowed: ${bad.slice(0, 80)}`
+    else if (raw.length > MAX_PRODUCT_VIDEOS) errors.videos = `At most ${MAX_PRODUCT_VIDEOS} videos per product.`
+    else videos = [...new Set(raw.map((u) => parseYouTube(u)!.url))]
+  }
 
   const seoTitle = cleanL10n(input.seoTitle)
   const seoDescription = cleanL10n(input.seoDescription)
@@ -229,6 +239,7 @@ export async function updateProduct(id: number, rawInput: ProductInput, baseline
           faq: (Array.isArray(input.faq) ? input.faq : []).map((f) => ({ q: cleanL10n(f?.q), a: cleanRichL10n(f?.a), ...cleanSourceFields(f) })),
           specs: cleanSpecs(input.specs),
           images,
+          ...(videos !== undefined ? { videos } : {}),
           reviewed: { uz: input.reviewed?.uz === true, ru: input.reviewed?.ru === true },
           seoTitle,
           seoDescription,
@@ -499,6 +510,7 @@ export async function duplicateProduct(id: number, actor: Staff): Promise<number
       faq: j(src.faq),
       specs: j(src.specs),
       images: j(src.images),
+      videos: j(src.videos),
       badge: src.badge,
       reviewed: j(src.reviewed),
       isDemo: src.isDemo,

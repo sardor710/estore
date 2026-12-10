@@ -44,6 +44,7 @@ export default async function SimpleProduct({
           badge={product.badge}
           categoryName={l10n(product.category.name, locale)}
           images={product.images}
+          videos={product.videos}
           variants={product.variants}
         >
           <div className="mt-6 space-y-4">

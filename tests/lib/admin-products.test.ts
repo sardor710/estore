@@ -87,6 +87,19 @@ describe('updateProduct', () => {
     expect(await updateProduct(p.id, inputOf(p, { brandId: null }))).toEqual({ ok: true })
     expect((await prisma.product.findUniqueOrThrow({ where: { id: p.id } })).brandId).toBeNull()
   })
+  it('stores YouTube videos in canonical form, rejects other links, keeps them when the field is omitted', async () => {
+    const p = await mk('vid', [{ sku: 'VD1', price: 100 }])
+    const videos = async () => (await prisma.product.findUniqueOrThrow({ where: { id: p.id } })).videos
+    expect(await updateProduct(p.id, inputOf(p, { videos: ['https://youtube.com/shorts/MGGxl2WStl0?si=XgaDKbZKEBOd5zAf', 'https://youtu.be/dQw4w9WgXcQ'] }))).toEqual({ ok: true })
+    expect(await videos()).toEqual(['https://www.youtube.com/shorts/MGGxl2WStl0', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'])
+    expect(await updateProduct(p.id, inputOf(p, { videos: ['https://vimeo.com/123456789'] }))).toMatchObject({ ok: false, errors: { videos: expect.any(String) } })
+    expect(await updateProduct(p.id, inputOf(p, { videos: Array.from({ length: 6 }, (_, i) => `https://youtu.be/aaaaaaaaaa${i}`) }))).toMatchObject({ ok: false, errors: { videos: expect.any(String) } })
+    const { videos: _omit, ...withoutVideos } = inputOf(p)
+    expect(await updateProduct(p.id, withoutVideos)).toEqual({ ok: true })
+    expect(await videos()).toHaveLength(2)
+    const copy = await prisma.product.findUniqueOrThrow({ where: { id: await duplicateProduct(p.id, actor) } })
+    expect(copy.videos).toEqual(await videos())
+  })
   it('saves fields, sanitizes html, syncs variants (add/update/remove)', async () => {
     const p = await mk('a', [{ sku: 'A1', price: 100 }, { sku: 'A2', price: 200 }])
     const [v1] = p.variants

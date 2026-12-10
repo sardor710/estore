@@ -24,6 +24,7 @@ import L10nField from './L10nField'
 import L10nRichField from './L10nRichField'
 import VariantEditor from './VariantEditor'
 import SpecEditor from './SpecEditor'
+import VideosEditor from './VideosEditor'
 import ImagesEditor from './ImagesEditor'
 import ImageTranslationsPanel from './ImageTranslationsPanel'
 import { remapImageIndex } from '@/lib/admin/variant-display'
@@ -44,7 +45,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id']
 
 /** Which tab shows each server-side validation error. */
-const ERROR_TAB: Record<string, TabId> = { slug: 'general', categoryId: 'general', brandId: 'general', templateOverride: 'general', variants: 'variants', images: 'images', specs: 'specs', seo: 'seo' }
+const ERROR_TAB: Record<string, TabId> = { slug: 'general', categoryId: 'general', brandId: 'general', templateOverride: 'general', variants: 'variants', images: 'images', videos: 'images', specs: 'specs', seo: 'seo' }
 
 function Section({ title, children, error, id }: { title: string; children: ReactNode; error?: string; id: string }) {
   return (
@@ -370,6 +371,9 @@ export default function ProductEditor({
             setDirty(true)
           }}
         />
+      </Section>
+      <Section id="vid" title="Videos (YouTube)" error={errors.videos}>
+        <VideosEditor videos={data.videos ?? []} onChange={(videos) => patch({ videos })} />
       </Section>
       <Section id="img-tr" title="Translated images (uz, ru)">
         <ImageTranslationsPanel productId={product.id} dirty={dirty} />

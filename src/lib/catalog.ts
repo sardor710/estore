@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { parseYouTube, type YouTubeVideo } from '@/lib/video'
 import { isSellable, storefrontWhere } from '@/lib/visibility'
 import type { Locale } from '@/i18n/routing'
 import type { L10n } from '@/lib/localized'
@@ -82,6 +83,8 @@ export type ProductDetail = {
   faq: FaqItem[]
   specs: SpecGroup[]
   images: string[]
+  /** YouTube videos shown after the photos in the gallery */
+  videos: YouTubeVideo[]
   category: { id: number; slug: string; name: L10n; parent: { slug: string; name: L10n } | null }
   variants: VariantView[]
   specLabels: Record<string, L10n>
@@ -269,6 +272,7 @@ export async function getProductBySlug(
     faq: asArray<FaqItem>(row.faq).map((f) => ({ ...f, a: safeRich(f.a) })),
     specs,
     images: asArray<string>(row.images),
+    videos: asArray<string>(row.videos).flatMap((u) => parseYouTube(u) ?? []),
     category: {
       id: row.category.id,
       slug: row.category.slug,

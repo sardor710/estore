@@ -44,6 +44,8 @@ model Product {
   faq              Json
   specs            Json
   images           Json
+  /// YouTube links shown after the photos in the product gallery (see src/lib/video.ts)
+  videos           Json       @default("[]")
   badge            String?
   reviewed         Json
   isDemo           Boolean    @default(false)

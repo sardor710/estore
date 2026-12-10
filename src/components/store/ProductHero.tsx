@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
-import { ArrowLeft, Check, ChevronRight, Minus, Plus, ShoppingBag, Truck, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Minus, Play, Plus, ShoppingBag, Truck, ShieldCheck } from 'lucide-react'
 import type { VariantView } from '@/lib/catalog'
 import type { L10n } from '@/lib/localized'
 import type { Locale } from '@/i18n/routing'
@@ -12,6 +12,7 @@ import { useCart } from '@/lib/cart/useCart'
 import { flyToCart } from '@/lib/cart/flyToCart'
 import { showCartToast } from '@/lib/cart/cartToast'
 import { stepIndex, visibleIndex } from '@/lib/gallery'
+import { youTubeEmbed, youTubeThumb, type YouTubeVideo } from '@/lib/video'
 import FavoriteButton from '@/components/account/FavoriteButton'
 
 type Props = {
@@ -25,6 +26,8 @@ type Props = {
   badge: string | null
   categoryName: string
   images: string[]
+  /** YouTube videos, shown after the photos (gallery slots images.length …). */
+  videos?: YouTubeVideo[]
   variants: VariantView[]
   /** Rendered under the buy box in the right column (simple template accordions). */
   children?: ReactNode
@@ -38,11 +41,17 @@ function isLight(hex: string | null): boolean {
 }
 
 /** Gallery + variant selector + price/stock + add-to-cart. Shared by both templates. */
-export default function ProductHero({ locale, productId, template, title, subtitle, shortSpec, badge, categoryName, images, variants, children }: Props) {
+export default function ProductHero({ locale, productId, template, title, subtitle, shortSpec, badge, categoryName, images, videos = [], variants, children }: Props) {
   const t = useTranslations('product')
   const { add } = useCart()
   const [variantIdx, setVariantIdx] = useState(() => Math.max(0, variants.findIndex((v) => v.stock > 0)))
   const [imageIdx, setImageIdx] = useState(0)
+  // The player is mounted only after the shopper presses play on that slide; leaving the slide unmounts it (stops playback).
+  const [playing, setPlaying] = useState<number | null>(null)
+  const show = (i: number) => {
+    setPlaying(null)
+    setImageIdx(i)
+  }
   const [qty, setQty] = useState(1)
   const [added, setAdded] = useState(false)
   // Images that failed to load (e.g. 404 upstream) are hidden; the main view falls back to the next one.
@@ -59,12 +68,15 @@ export default function ProductHero({ locale, productId, template, title, subtit
   const inStock = Boolean(variant && variant.stock > 0)
   const maxQty = variant ? Math.max(1, Math.min(variant.stock, 99)) : 1
   const discounted = variant?.compareAtUzs != null && variant.compareAtUzs > variant.priceUzs
-  const shownIdx = visibleIndex(images.length, broken, imageIdx)
-  const current = shownIdx === null ? undefined : images[shownIdx]
-  const working = images.length - broken.size
-  // 1-based position among the images that load, for the phone counter.
-  const position = shownIdx === null ? 0 : images.slice(0, shownIdx + 1).filter((_, i) => !broken.has(i)).length
-  const step = (dir: 1 | -1) => shownIdx !== null && setImageIdx(stepIndex(images.length, broken, shownIdx, dir) ?? shownIdx)
+  // Gallery slots: the photos, then the videos. Only photos can be "broken".
+  const total = images.length + videos.length
+  const shownIdx = visibleIndex(total, broken, imageIdx)
+  const current = shownIdx === null || shownIdx >= images.length ? undefined : images[shownIdx]
+  const video = shownIdx === null || shownIdx < images.length ? undefined : videos[shownIdx - images.length]
+  const working = total - broken.size
+  // 1-based position among the slots that load, for the phone counter.
+  const position = shownIdx === null ? 0 : Array.from({ length: shownIdx + 1 }, (_, i) => i).filter((i) => !broken.has(i)).length
+  const step = (dir: 1 | -1) => shownIdx !== null && show(stepIndex(total, broken, shownIdx, dir) ?? shownIdx)
   // Phones have no thumbnail strip: a horizontal swipe on the main image flips through the gallery.
   const [touchX, setTouchX] = useState<number | null>(null)
   const onTouchEnd = (e: React.TouchEvent) => {
@@ -78,7 +90,7 @@ export default function ProductHero({ locale, productId, template, title, subtit
     setVariantIdx(i)
     setQty(1)
     const idx = variants[i]?.imageIndex
-    if (idx != null && images[idx]) setImageIdx(idx)
+    if (idx != null && images[idx]) show(idx)
   }
 
   const addToCart = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -87,7 +99,7 @@ export default function ProductHero({ locale, productId, template, title, subtit
       showCartToast({ kind: 'max' })
       return
     }
-    void flyToCart({ from: e.currentTarget, imageSrc: current })
+    void flyToCart({ from: e.currentTarget, imageSrc: current ?? images.find((_, i) => !broken.has(i)) })
     showCartToast({ kind: 'added' })
     setAdded(true)
     setTimeout(() => setAdded(false), 1800)
@@ -106,7 +118,7 @@ export default function ProductHero({ locale, productId, template, title, subtit
               <button
                 key={img + idx}
                 type="button"
-                onClick={() => setImageIdx(idx)}
+                onClick={() => show(idx)}
                 aria-label={t('showImage', { n: idx + 1 })}
                 aria-current={shownIdx === idx}
                 className={`h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-neutral-100 p-1.5 transition-all sm:h-20 sm:w-20 ${
@@ -118,6 +130,29 @@ export default function ProductHero({ locale, productId, template, title, subtit
               </button>
               ),
             )}
+            {videos.map((v, k) => {
+              const idx = images.length + k
+              return (
+                <button
+                  key={v.id + idx}
+                  type="button"
+                  onClick={() => show(idx)}
+                  aria-label={t('showVideo', { n: k + 1 })}
+                  aria-current={shownIdx === idx}
+                  className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-neutral-900 transition-all sm:h-20 sm:w-20 ${
+                    shownIdx === idx ? 'ring-2 ring-black ring-offset-2' : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={youTubeThumb(v.id)} alt="" className="h-full w-full object-cover" loading="lazy" />
+                  <span className="absolute inset-0 flex items-center justify-center" aria-hidden>
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-neutral-900 shadow">
+                      <Play size={12} className="ml-0.5" fill="currentColor" />
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
           </div>
         )}
         {/* Square on tablets; capped by the screen height elsewhere so the title and price stay in view (phones) and
@@ -132,7 +167,29 @@ export default function ProductHero({ locale, productId, template, title, subtit
               {badge}
             </span>
           )}
-          {current ? (
+          {video ? (
+            <div className={`relative overflow-hidden rounded-xl bg-black ${video.short ? 'aspect-[9/16] h-full max-w-full' : 'aspect-video w-full'}`}>
+              {playing === shownIdx ? (
+                <iframe
+                  key={video.id}
+                  src={youTubeEmbed(video.id)}
+                  title={name}
+                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  className="absolute inset-0 h-full w-full"
+                />
+              ) : (
+                <button type="button" onClick={() => setPlaying(shownIdx)} aria-label={t('playVideo')} className="group/play absolute inset-0 flex items-center justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={youTubeThumb(video.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                  <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-white/90 text-neutral-900 shadow-lg transition group-hover/play:scale-110">
+                    <Play size={22} className="ml-1" fill="currentColor" aria-hidden />
+                  </span>
+                </button>
+              )}
+            </div>
+          ) : current ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               key={shownIdx}

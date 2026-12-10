@@ -80,6 +80,8 @@
     "nextPhoto": "Next photo",
     "prevImage": "Previous image",
     "nextImage": "Next image",
+    "showVideo": "Show video {n}",
+    "playVideo": "Play video",
     "showImage": "Show image {n}",
     "sku": "SKU",
     "breadcrumb": "Breadcrumb",

@@ -23,7 +23,7 @@ export type EditorProduct = {
 export function rowToInput(p: {
   slug: string; categoryId: number; templateOverride: string | null; brandId: number | null; badge: string | null
   title: unknown; subtitle: unknown; shortSpec: unknown; descriptionHtml: unknown; sections: unknown; highlights: unknown
-  inTheBox: unknown; faq: unknown; specs: unknown; images: unknown; reviewed: unknown; seoTitle?: unknown; seoDescription?: unknown
+  inTheBox: unknown; faq: unknown; specs: unknown; images: unknown; videos?: unknown; reviewed: unknown; seoTitle?: unknown; seoDescription?: unknown
   extraCategories?: { categoryId: number }[]
   variants: { id: number; sku: string; name: unknown; priceUzs: number; compareAtUzs: number | null; stock: number; colorHex: string | null; imageIndex: number | null; sortOrder: number; erpLinkedAt?: Date | null }[]
 }): ProductInput {
@@ -45,6 +45,7 @@ export function rowToInput(p: {
     faq: arr<FaqItem>(p.faq),
     specs: arr<SpecGroup>(p.specs),
     images: arr<string>(p.images),
+    videos: arr<string>(p.videos).filter((x) => typeof x === 'string'),
     reviewed: { uz: rev.uz === true, ru: rev.ru === true },
     seoTitle: l10n(p.seoTitle),
     seoDescription: l10n(p.seoDescription),

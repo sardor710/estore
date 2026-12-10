@@ -58,6 +58,7 @@ export default async function DetailedProduct({
           badge={product.badge}
           categoryName={l10n(product.category.name, locale)}
           images={product.images}
+          videos={product.videos}
           variants={product.variants}
         />
       </div>

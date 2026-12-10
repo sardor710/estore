@@ -35,6 +35,8 @@ export type ProductInput = {
   faq: FaqItem[]
   specs: SpecGroup[]
   images: string[]
+  /** YouTube links shown after the photos; omitted = leave the product's videos as they are. */
+  videos?: string[]
   reviewed: { uz: boolean; ru: boolean }
   /** Per-locale search-engine title / description (empty = storefront defaults). */
   seoTitle: L10n
